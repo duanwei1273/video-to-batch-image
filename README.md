@@ -6,7 +6,7 @@
 
 - **支持 Agent Skills 的工具**：将 `video-to-batch-image` 整个目录放到工具的技能目录。例如，在 Codex 项目中放到 `.agents/skills/video-to-batch-image`，然后用 `$video-to-batch-image` 调用。
 - **其他 AI**：把整个目录交给它，在本地工作区打开，并发送「读取 `video-to-batch-image/SKILL.md`，按里面的流程处理我提供的视频，交付可导入 AI Perfect 复刻的制作文件。」
-- **从 GitHub 获取**：用有仓库读取权限的账号打开私有仓库，选择 **Code → Download ZIP**。直接发送 ZIP 也可以。把文件交给接收方即可，GitHub 凭据由接收方自己管理。
+- **从 GitHub 获取**：打开仓库后选择 **Code → Download ZIP**，也可以直接分享[下载链接](https://github.com/duanwei1273/video-to-batch-image/archive/refs/heads/main.zip)。
 
 ## 运行条件
 
@@ -22,3 +22,7 @@ node video-to-batch-image/scripts/validate.mjs video-to-batch-image/assets/examp
 ```
 
 正常会报告 1 个分镜、8 秒、v4 和四宫格。实际处理时，可从自己的工作目录用绝对路径调用技能脚本，抽帧会写到当前工作目录下新建的 `analyses/video-to-batch-image` 任务目录。
+
+## 使用许可
+
+个人学习及其他非商业使用免费。商业使用须事先取得付费书面授权，见 [LICENSE.md](LICENSE.md)。
