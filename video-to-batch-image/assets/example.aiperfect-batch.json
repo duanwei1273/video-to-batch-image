@@ -1,0 +1,74 @@
+{
+  "format": "aiperfect.batch-image",
+  "version": 4,
+  "videoPromptFormat": "h3-fl2va",
+  "videoTiming": "source-retimed",
+  "title": "窗边的一只杯子",
+  "source": {
+    "durationMs": 8000,
+    "startMs": 0,
+    "endMs": 8000,
+    "width": 720,
+    "height": 1280,
+    "dialogueSource": "unavailable"
+  },
+  "characters": [],
+  "locations": [
+    {
+      "id": "window",
+      "name": "窗边桌面",
+      "description": "窄窗固定在木桌左后侧，桌面沿窗口向右延伸。"
+    }
+  ],
+  "props": [
+    {
+      "id": "cup",
+      "name": "白瓷杯",
+      "description": "直身白瓷，杯底细圈，单个圆形把手。"
+    }
+  ],
+  "acts": [
+    {
+      "title": "窗边静物",
+      "shots": [
+        {
+          "order": 1,
+          "startMs": 0,
+          "endMs": 8000,
+          "locationId": "window",
+          "characterIds": [],
+          "description": "一只白瓷杯静置在木桌上，杯柄朝右。",
+          "framing": "中近景，桌面高度",
+          "position": "白瓷杯在右侧前景，窗框在左侧后景。",
+          "lighting": "斜向日光从左侧照入，桌面投影边缘清楚。",
+          "props": [
+            {
+              "id": "cup",
+              "state": "始终置于右前方桌面，把手朝右。"
+            }
+          ],
+          "dialogueStatus": "none",
+          "dialogue": [],
+          "panels": {
+            "topLeft": "桌面高度中景，白瓷杯在右前方，左后窗框完整可见。",
+            "topRight": "镜头略靠近，右侧杯沿变大，左后窗框仍入画。",
+            "bottomLeft": "机位沿原轴继续推近，杯身占右半，斜光照出瓷面细纹。",
+            "bottomRight": "定住近景，对焦右侧杯沿与圆把手，左后窗框已经虚化。"
+          },
+          "videoPrompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 8.00-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Cinematic live action begins at table height with the still white porcelain cup in the right foreground and the fixed window frame behind it on the left. The camera pushes in with small amplitude at slow speed. Slanted daylight reveals fine texture on the cup as its rim grows in frame. The camera settles on the rim and right-facing round handle in close view, with the window frame softly out of focus as in Picture 2.\n\noverall_soundscape: A faint draft brushes the closed window. The room remains still.\n\nnon_diegetic_music: N/A",
+          "audioReviewed": true
+        }
+      ]
+    }
+  ],
+  "sampleShots": [
+    1
+  ],
+  "videoGroups": [
+    {
+      "shotOrders": [
+        1
+      ]
+    }
+  ]
+}
