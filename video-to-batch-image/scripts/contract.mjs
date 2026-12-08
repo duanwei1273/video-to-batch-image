@@ -7,8 +7,8 @@ var SCALES = /* @__PURE__ */ new Map([["thousand", 1000n], ["million", 1000000n]
 var ORDINAL = new Map(Object.entries({ first: "one", second: "two", third: "three", fourth: "four", fifth: "five", sixth: "six", seventh: "seven", eighth: "eight", ninth: "nine", tenth: "ten", eleventh: "eleven", twelfth: "twelve", thirteenth: "thirteen", fourteenth: "fourteen", fifteenth: "fifteen", sixteenth: "sixteen", seventeenth: "seventeen", eighteenth: "eighteen", nineteenth: "nineteen", twentieth: "twenty", thirtieth: "thirty", fortieth: "forty", fiftieth: "fifty", sixtieth: "sixty", seventieth: "seventy", eightieth: "eighty", ninetieth: "ninety", hundredth: "hundred", thousandth: "thousand", millionth: "million", billionth: "billion", trillionth: "trillion" }));
 var NUMBER_WORDS = /* @__PURE__ */ new Set([...SMALL.keys(), ...TENS.keys(), ...SCALES.keys(), ...ORDINAL.keys(), "hundred", "and", "a", "point", "oh", "o", "minus", "negative"]);
 var JOIN = /^[\s\p{Pd},]+$/u;
-var ZH_DIGITS = new Map(Array.from("零〇一二两三四五六七八九").map((ch, i) => [ch, [0, 0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9][i]]));
-var ZH_UNITS = /* @__PURE__ */ new Map([["十", 10n], ["百", 100n], ["千", 1000n], ["万", 10000n], ["亿", 100000000n], ["兆", 1000000000000n]]);
+var ZH_DIGITS = new Map(Array.from("\u96F6\u3007\u4E00\u4E8C\u4E24\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D").map((ch, i) => [ch, [0, 0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9][i]]));
+var ZH_UNITS = /* @__PURE__ */ new Map([["\u5341", 10n], ["\u767E", 100n], ["\u5343", 1000n], ["\u4E07", 10000n], ["\u4EBF", 100000000n], ["\u5146", 1000000000000n]]);
 function belowHundred(words, index) {
   const word = words[index];
   if (SMALL.has(word)) return { value: SMALL.get(word), end: index + 1 };
@@ -75,7 +75,7 @@ function englishNumber(rawWords, allowOh) {
   return { value: (signed ? "-" : "") + value + (ordinal ? "#" : ""), end };
 }
 function chineseInteger(value) {
-  if (!value || ![...value].some((ch) => ZH_DIGITS.has(ch)) && value !== "十") return null;
+  if (!value || ![...value].some((ch) => ZH_DIGITS.has(ch)) && value !== "\u5341") return null;
   if ([...value].every((ch) => ZH_DIGITS.has(ch))) return [...value].map((ch) => ZH_DIGITS.get(ch)).join("");
   let total = 0n, section = 0n, digit = null, lastSmall = 10000n, lastUnit = 0n, zeroAfterUnit = false;
   for (const char of value) {
@@ -107,7 +107,7 @@ function chineseInteger(value) {
   return (total + section + (digit ?? 0n)).toString();
 }
 function chineseNumber(value) {
-  const [whole, fraction, extra] = value.split("点");
+  const [whole, fraction, extra] = value.split("\u70B9");
   const normalized = chineseInteger(whole);
   if (normalized == null || extra != null) return null;
   if (fraction == null) return normalized;
@@ -124,7 +124,7 @@ function normalizeComparisonText(value, { numbers = true } = {}) {
     for (let i = 0; i < normalized.length; i++) positions.push({ start: offset, end: offset + char.length });
     offset += char.length;
   }
-  const tokens = [...folded.matchAll(new RegExp("\\p{Script=Latin}+|\\d+(?:,\\d{3})*(?:\\.\\d+)?(?:(?:st|nd|rd|th)(?!\\p{Script=Latin}))?|[零〇一二两三四五六七八九十百千万亿兆点]+|[^\\s]", "gu"))].map((match) => ({ value: match[0], start: match.index, end: match.index + match[0].length }));
+  const tokens = [...folded.matchAll(/\p{Script=Latin}+|\d+(?:,\d{3})*(?:\.\d+)?(?:(?:st|nd|rd|th)(?!\p{Script=Latin}))?|[零〇一二两三四五六七八九十百千万亿兆点]+|[^\s]/gu)].map((match) => ({ value: match[0], start: match.index, end: match.index + match[0].length }));
   let text = "";
   const offsets = [];
   const emit = (value2, start, end, collapsed) => {
@@ -133,7 +133,7 @@ function normalizeComparisonText(value, { numbers = true } = {}) {
   };
   for (let index = 0; index < tokens.length; ) {
     const token = tokens[index];
-    if (["-", "−"].includes(token.value) && /^\d/.test(tokens[index + 1]?.value || "") && (index === 0 || /[\s(=:]/.test(folded[token.start - 1]))) {
+    if (["-", "\u2212"].includes(token.value) && /^\d/.test(tokens[index + 1]?.value || "") && (index === 0 || /[\s(=:]/.test(folded[token.start - 1]))) {
       emit("-", token.start, token.end, true);
       index++;
       continue;
@@ -344,7 +344,7 @@ function differences(path) {
   }
   return groups;
 }
-var tooMuchMissing = (text) => (text.match(new RegExp("\\p{Script=Han}", "gu")) || []).length >= ALIGNMENT_POLICY.han || (text.match(new RegExp("\\p{Script=Latin}+", "gu")) || []).length >= ALIGNMENT_POLICY.words;
+var tooMuchMissing = (text) => (text.match(/\p{Script=Han}/gu) || []).length >= ALIGNMENT_POLICY.han || (text.match(/\p{Script=Latin}+/gu) || []).length >= ALIGNMENT_POLICY.words;
 function alignSrtToSource(sourceText, cues, doc = sourceDocument(sourceText)) {
   sourceText = String(sourceText ?? "");
   const subtitleText = cues.map((c) => c.text).join("\n");
@@ -392,21 +392,21 @@ function alignSrtToSource(sourceText, cues, doc = sourceDocument(sourceText)) {
     });
     diagnosticChanges.set(diagnostics.at(-1), changes);
   };
-  if (!a || !b) addDiagnostic("empty_content", "error", 0, a.length, 0, b.length, "原文或字幕缺少可用于关联的文字");
+  if (!a || !b) addDiagnostic("empty_content", "error", 0, a.length, 0, b.length, "\u539F\u6587\u6216\u5B57\u5E55\u7F3A\u5C11\u53EF\u7528\u4E8E\u5173\u8054\u7684\u6587\u5B57");
   else if (exact) {
   } else {
     const chain = chainAnchors(anchorsFor(a, b, ALIGNMENT_POLICY.anchor));
     const anchors = chain.chosen;
-    for (const region of chain.ambiguities) addDiagnostic("ambiguous", "error", region.ss, region.se, region.ts, region.te, "存在多个接近的原文位置，无法可靠定位字幕");
+    for (const region of chain.ambiguities) addDiagnostic("ambiguous", "error", region.ss, region.se, region.ts, region.te, "\u5B58\u5728\u591A\u4E2A\u63A5\u8FD1\u7684\u539F\u6587\u4F4D\u7F6E\uFF0C\u65E0\u6CD5\u53EF\u9760\u5B9A\u4F4D\u5B57\u5E55");
     const short = !anchors.length && Math.max(a.length, b.length) <= ALIGNMENT_POLICY.shortLimit && anchorsFor(a, b, ALIGNMENT_POLICY.shortAnchor).length > 0;
-    if (!anchors.length && !short) addDiagnostic("unlocated", "error", 0, a.length, 0, b.length, "缺少可靠的相同句段，原文与 SRT 无法可靠关联");
+    if (!anchors.length && !short) addDiagnostic("unlocated", "error", 0, a.length, 0, b.length, "\u7F3A\u5C11\u53EF\u9760\u7684\u76F8\u540C\u53E5\u6BB5\uFF0C\u539F\u6587\u4E0E SRT \u65E0\u6CD5\u53EF\u9760\u5173\u8054");
     else {
       const boundaries = [...anchors, { ss: a.length, se: a.length, ts: b.length, te: b.length }];
       let ss = 0, ts = 0, totalEdits = 0;
       for (let interval = 0; interval < boundaries.length; interval++) {
         const anchor = boundaries[interval], endS = anchor.ss, endT = anchor.ts;
         const part = editPath(a.slice(ss, endS), b.slice(ts, endT), ss, ts, budget);
-        if (!part) addDiagnostic("budget", "error", ss, endS, ts, endT, "该段差异范围过大或超过计算预算，请核对对应章节");
+        if (!part) addDiagnostic("budget", "error", ss, endS, ts, endT, "\u8BE5\u6BB5\u5DEE\u5F02\u8303\u56F4\u8FC7\u5927\u6216\u8D85\u8FC7\u8BA1\u7B97\u9884\u7B97\uFF0C\u8BF7\u6838\u5BF9\u5BF9\u5E94\u7AE0\u8282");
         else {
           const changes = differences(part);
           totalEdits += changes.reduce((sum, c) => sum + c.cost, 0);
@@ -418,18 +418,18 @@ function alignSrtToSource(sourceText, cues, doc = sourceDocument(sourceText)) {
             const contextCost = part.filter((op) => !op.equal && op.ss >= lowS && op.ss <= highS && op.ts >= lowT && op.ts <= highT).length;
             if (length > ALIGNMENT_POLICY.differenceLimit) reasonCodes.add("difference_limit");
             if (contextCost / Math.max(highS - lowS, highT - lowT, 1) > ALIGNMENT_POLICY.ratio) reasonCodes.add("local_ratio");
-            if (reasonCodes.size) reason ||= "局部文字差异过大，无法可靠关联";
+            if (reasonCodes.size) reason ||= "\u5C40\u90E8\u6587\u5B57\u5DEE\u5F02\u8FC7\u5927\uFF0C\u65E0\u6CD5\u53EF\u9760\u5173\u8054";
             if (change.ts === change.te && tooMuchMissing(sourceText.slice(...Object.values(rawRange(source, change.ss, change.se, sourceText.length)))) || change.ss === change.se && tooMuchMissing(subtitleText.slice(...Object.values(rawRange(subtitle, change.ts, change.te, subtitleText.length))))) {
-              reason ||= "发现整段遗漏、增加或重复，请核对原文与字幕";
+              reason ||= "\u53D1\u73B0\u6574\u6BB5\u9057\u6F0F\u3001\u589E\u52A0\u6216\u91CD\u590D\uFF0C\u8BF7\u6838\u5BF9\u539F\u6587\u4E0E\u5B57\u5E55";
               reasonCodes.add("structural_difference");
             }
             if (anchors.length && (interval === 0 && Math.max(endS - change.ss, endT - change.ts) > 80 || interval === boundaries.length - 1 && Math.max(change.se - ss, change.te - ts) > 80)) {
-              reason ||= "开头或结尾差异距离可靠定位点过远";
+              reason ||= "\u5F00\u5934\u6216\u7ED3\u5C3E\u5DEE\u5F02\u8DDD\u79BB\u53EF\u9760\u5B9A\u4F4D\u70B9\u8FC7\u8FDC";
               reasonCodes.add("boundary_distance");
             }
           }
           if (changes.length) {
-            addDiagnostic(reason ? "unreliable_region" : "recognition_difference", reason ? "error" : "warning", changes[0].ss, changes.at(-1).se, changes[0].ts, changes.at(-1).te, reason || "识别差异已按原文关联，可继续生成", changes);
+            addDiagnostic(reason ? "unreliable_region" : "recognition_difference", reason ? "error" : "warning", changes[0].ss, changes.at(-1).se, changes[0].ts, changes.at(-1).te, reason || "\u8BC6\u522B\u5DEE\u5F02\u5DF2\u6309\u539F\u6587\u5173\u8054\uFF0C\u53EF\u7EE7\u7EED\u751F\u6210", changes);
             diagnostics.at(-1).reasonCodes = [...reasonCodes];
           }
           path.push(...part);
@@ -438,7 +438,7 @@ function alignSrtToSource(sourceText, cues, doc = sourceDocument(sourceText)) {
         ss = anchor.se;
         ts = anchor.te;
       }
-      if (totalEdits / Math.max(a.length, b.length) > ALIGNMENT_POLICY.ratio) addDiagnostic("overall_difference", "error", 0, a.length, 0, b.length, "全文识别差异超过允许范围，请确认两份输入属于同一段故事");
+      if (totalEdits / Math.max(a.length, b.length) > ALIGNMENT_POLICY.ratio) addDiagnostic("overall_difference", "error", 0, a.length, 0, b.length, "\u5168\u6587\u8BC6\u522B\u5DEE\u5F02\u8D85\u8FC7\u5141\u8BB8\u8303\u56F4\uFF0C\u8BF7\u786E\u8BA4\u4E24\u4EFD\u8F93\u5165\u5C5E\u4E8E\u540C\u4E00\u6BB5\u6545\u4E8B");
     }
   }
   if (!exact && path.length) {
@@ -454,7 +454,7 @@ function alignSrtToSource(sourceText, cues, doc = sourceDocument(sourceText)) {
         diagnostic.severity = "error";
         diagnostic.type = "unreliable_region";
         diagnostic.reasonCodes = [.../* @__PURE__ */ new Set([...diagnostic.reasonCodes || [], "local_ratio"])];
-        diagnostic.message = "附近识别差异过于密集，无法可靠关联";
+        diagnostic.message = "\u9644\u8FD1\u8BC6\u522B\u5DEE\u5F02\u8FC7\u4E8E\u5BC6\u96C6\uFF0C\u65E0\u6CD5\u53EF\u9760\u5173\u8054";
       }
     }
   }
@@ -502,7 +502,7 @@ function alignSrtToSource(sourceText, cues, doc = sourceDocument(sourceText)) {
   if (!blocked && doc.units.some((unit) => !covered.has(unit.id))) {
     const missing = doc.units.filter((unit) => !covered.has(unit.id));
     const meaningful = missing.filter((unit) => /[^\p{P}\p{Z}\s]/u.test(sourceText.slice(unit.start, unit.end)));
-    if (meaningful.length) addDiagnostic("uncovered_source", "error", 0, a.length, 0, b.length, "原文存在未能可靠关联的段落");
+    if (meaningful.length) addDiagnostic("uncovered_source", "error", 0, a.length, 0, b.length, "\u539F\u6587\u5B58\u5728\u672A\u80FD\u53EF\u9760\u5173\u8054\u7684\u6BB5\u843D");
     else for (const unit of missing) {
       const near = mappings.find((m) => m.sourceEnd >= unit.start) || mappings.at(-1);
       if (near) near.sourceRefs = doc.units.filter((u) => near.sourceRefs.includes(u.id) || u.id === unit.id).map((u) => u.id);
@@ -528,7 +528,7 @@ function alignSrtToSource(sourceText, cues, doc = sourceDocument(sourceText)) {
   return result;
 }
 function alignmentFailure(result) {
-  const issues = result.diagnostics.filter((d) => d.severity === "error").map((d) => `${d.subtitleRefs.join("、") || "字幕"}：${d.message}`);
+  const issues = result.diagnostics.filter((d) => d.severity === "error").map((d) => `${d.subtitleRefs.join("\u3001") || "\u5B57\u5E55"}\uFF1A${d.message}`);
   return Object.assign(new Error(issues.join("\n")), { statusCode: 422, issues, ...result });
 }
 
@@ -550,12 +550,12 @@ function mapSrtToSourceLegacy(sourceText, cues, doc = sourceDocument(sourceText)
     return { start, end: rawCursor - 1 };
   });
   if (!source.text || source.text !== subtitle.text) {
-    const issues = ["原文与 SRT 未覆盖同一段完整故事，请统一检查以下错字、漏段或重复："];
+    const issues = ["\u539F\u6587\u4E0E SRT \u672A\u8986\u76D6\u540C\u4E00\u6BB5\u5B8C\u6574\u6545\u4E8B\uFF0C\u8BF7\u7EDF\u4E00\u68C0\u67E5\u4EE5\u4E0B\u9519\u5B57\u3001\u6F0F\u6BB5\u6216\u91CD\u590D\uFF1A"];
     let a = 0, b = 0;
     const excerpt = (text, offset) => {
       let start = Math.max(0, offset - 16);
       while (start > 0 && offset - start < 48 && !/[\s\p{P}]/u.test(text[start - 1])) start--;
-      return text.slice(start, Math.max(start + 64, offset + 24)).replace(/\s+/g, " ") || "已结束";
+      return text.slice(start, Math.max(start + 64, offset + 24)).replace(/\s+/g, " ") || "\u5DF2\u7ED3\u675F";
     };
     while ((a < source.text.length || b < subtitle.text.length) && issues.length <= 50) {
       if (source.text[a] === subtitle.text[b]) {
@@ -566,7 +566,7 @@ function mapSrtToSourceLegacy(sourceText, cues, doc = sourceDocument(sourceText)
       const sourceOffset = source.offsets[a]?.start ?? sourceText.length;
       const subtitleOffset = subtitle.offsets[b]?.start ?? subtitleText.length;
       const cue = cues[cueRanges.findIndex((range) => range.end > subtitleOffset)] || cues.at(-1);
-      issues.push(`${cue?.id || "字幕"}附近：原文「${excerpt(sourceText, sourceOffset)}」；字幕「${excerpt(subtitleText, subtitleOffset)}」`);
+      issues.push(`${cue?.id || "\u5B57\u5E55"}\u9644\u8FD1\uFF1A\u539F\u6587\u300C${excerpt(sourceText, sourceOffset)}\u300D\uFF1B\u5B57\u5E55\u300C${excerpt(subtitleText, subtitleOffset)}\u300D`);
       let advance = null;
       for (let distance = 1; distance <= 128 && !advance; distance++) {
         for (let left = 0; left <= distance; left++) {
@@ -611,7 +611,7 @@ var fail = (message) => {
   throw Object.assign(new Error(message), { statusCode: 422, issues: [message] });
 };
 function equalRanges(startMs, endMs, count = Math.ceil((endMs - startMs) / 14e3)) {
-  if (count > 2e4) fail("时间范围过长，单次最多规划 20,000 个镜头");
+  if (count > 2e4) fail("\u65F6\u95F4\u8303\u56F4\u8FC7\u957F\uFF0C\u5355\u6B21\u6700\u591A\u89C4\u5212 20,000 \u4E2A\u955C\u5934");
   const base = Math.floor((endMs - startMs) / count), extra = (endMs - startMs) % count;
   return Array.from({ length: count }, (_, i) => {
     const start = startMs + base * i + Math.min(i, extra);
@@ -661,7 +661,7 @@ function planSrtRanges(sourceText, cues, { maxEdges = MAX_PLANNER_EDGES } = {}) 
     prev.fill(-1);
     const counts = new Int32Array(points.length), first = points.map((t) => after(ends, t));
     for (let j = 1; j < points.length; j++) for (let i = j - 1; i >= 0 && points[j] - points[i] <= 14e3; i--) {
-      if (++edges > maxEdges) fail("分镜规划超过计算预算，请按章节导入");
+      if (++edges > maxEdges) fail("\u5206\u955C\u89C4\u5212\u8D85\u8FC7\u8BA1\u7B97\u9884\u7B97\uFF0C\u8BF7\u6309\u7AE0\u8282\u5BFC\u5165");
       if (!Number.isFinite(cost[i])) continue;
       const d = points[j] - points[i], ci = first[i];
       if ((ci >= cues.length || cues[ci].startMs >= points[j]) && d < 2e3) continue;
@@ -695,7 +695,7 @@ function planSrtRanges(sourceText, cues, { maxEdges = MAX_PLANNER_EDGES } = {}) 
       const alternative = solve(blockStart, end, block, true);
       if (alternative && (!ranges || alternative.filter((r) => r.durationMs < 5e3).length < ranges.filter((r) => r.durationMs < 5e3).length)) ranges = alternative;
     }
-    if (!ranges) fail("无法在 14 秒限制内建立可靠时间线");
+    if (!ranges) fail("\u65E0\u6CD5\u5728 14 \u79D2\u9650\u5236\u5185\u5EFA\u7ACB\u53EF\u9760\u65F6\u95F4\u7EBF");
     add(ranges, "speech");
     block = [];
     blockStart = end;
@@ -721,7 +721,7 @@ function planSrtRanges(sourceText, cues, { maxEdges = MAX_PLANNER_EDGES } = {}) 
     cursor = cue.endMs;
   }
   flush(cursor);
-  if (output.length > 2e4) fail("单次最多规划 20,000 个镜头，请按章节导入");
+  if (output.length > 2e4) fail("\u5355\u6B21\u6700\u591A\u89C4\u5212 20,000 \u4E2A\u955C\u5934\uFF0C\u8BF7\u6309\u7AE0\u8282\u5BFC\u5165");
   return output.map((r) => ({ ...r, ...rangeAssociations(cues, r.startMs, r.endMs, ends) }));
 }
 
@@ -733,7 +733,7 @@ var failure2 = (errors) => Object.assign(new Error(errors.join("\n")), { statusC
 function normalizeSourceMode(value) {
   if (value == null || value === "" || value === "text") return "text";
   if (value === "srt") return "srt";
-  throw failure2(["分镜模式无效"]);
+  throw failure2(["\u5206\u955C\u6A21\u5F0F\u65E0\u6548"]);
 }
 function inputVersion(sourceText, sourceMode = "text", srtText = "") {
   return sourceDocument(JSON.stringify([normalizeSourceMode(sourceMode), sourceText, sourceMode === "srt" ? srtText : ""])).version;
@@ -745,43 +745,43 @@ var timestamp = (value) => {
 function parseSrt(value) {
   const raw = String(value ?? "");
   const errors = [];
-  if (new TextEncoder().encode(raw).length > MAX_SRT_BYTES) throw failure2(["SRT 文件不能超过 2 MB"]);
-  if (raw.includes("�")) errors.push("SRT 存在无法识别的字符，请使用 UTF-8 编码");
+  if (new TextEncoder().encode(raw).length > MAX_SRT_BYTES) throw failure2(["SRT \u6587\u4EF6\u4E0D\u80FD\u8D85\u8FC7 2 MB"]);
+  if (raw.includes("\uFFFD")) errors.push("SRT \u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u5B57\u7B26\uFF0C\u8BF7\u4F7F\u7528 UTF-8 \u7F16\u7801");
   const blocks = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim().split(/\n[ \t]*\n/);
   const cues = [];
   let previousEnd = 0;
   for (const [index, block] of blocks.entries()) {
     const lines = block.trim().split("\n");
-    const label2 = `字幕第 ${index + 1} 条`;
+    const label2 = `\u5B57\u5E55\u7B2C ${index + 1} \u6761`;
     if (!/^\d+$/.test(lines[0] || "")) {
-      errors.push(`${label2}：缺少数字编号`);
+      errors.push(`${label2}\uFF1A\u7F3A\u5C11\u6570\u5B57\u7F16\u53F7`);
       continue;
     }
     const times = /^\s*(\S+)\s*-->\s*(\S+)\s*$/.exec(lines[1] || "");
     const startMs = times ? timestamp(times[1]) : NaN;
     const endMs = times ? timestamp(times[2]) : NaN;
     const text = lines.slice(2).join("\n").trim();
-    if (!Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs)) errors.push(`${label2}：时间格式无效`);
+    if (!Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs)) errors.push(`${label2}\uFF1A\u65F6\u95F4\u683C\u5F0F\u65E0\u6548`);
     else {
-      if (endMs <= startMs) errors.push(`${label2}：结束时间必须晚于开始时间`);
-      if (startMs < previousEnd) errors.push(`${label2}：时间倒置或与前一条字幕重叠`);
+      if (endMs <= startMs) errors.push(`${label2}\uFF1A\u7ED3\u675F\u65F6\u95F4\u5FC5\u987B\u665A\u4E8E\u5F00\u59CB\u65F6\u95F4`);
+      if (startMs < previousEnd) errors.push(`${label2}\uFF1A\u65F6\u95F4\u5012\u7F6E\u6216\u4E0E\u524D\u4E00\u6761\u5B57\u5E55\u91CD\u53E0`);
       previousEnd = Math.max(previousEnd, endMs);
     }
-    if (!text) errors.push(`${label2}：内容不能为空`);
+    if (!text) errors.push(`${label2}\uFF1A\u5185\u5BB9\u4E0D\u80FD\u4E3A\u7A7A`);
     cues.push({ id: `S${String(index + 1).padStart(6, "0")}`, originalNumber: lines[0], startMs, endMs, text });
   }
-  if (!raw.trim()) errors.push("请导入或粘贴 SRT 字幕");
+  if (!raw.trim()) errors.push("\u8BF7\u5BFC\u5165\u6216\u7C98\u8D34 SRT \u5B57\u5E55");
   if (errors.length) throw failure2(errors);
   return cues;
 }
 function generationSeconds(durationMs) {
-  if (!Number.isSafeInteger(durationMs) || durationMs <= 0 || durationMs > MAX_SRT_SHOT_MS) throw failure2(["SRT 单个分镜时长必须大于 0 且不超过 14 秒"]);
+  if (!Number.isSafeInteger(durationMs) || durationMs <= 0 || durationMs > MAX_SRT_SHOT_MS) throw failure2(["SRT \u5355\u4E2A\u5206\u955C\u65F6\u957F\u5FC5\u987B\u5927\u4E8E 0 \u4E14\u4E0D\u8D85\u8FC7 14 \u79D2"]);
   return Math.max(5, Math.ceil(durationMs / 1e3));
 }
 function pieces(startMs, endMs) {
   const duration = endMs - startMs;
   const count = Math.ceil(duration / MAX_SRT_SHOT_MS);
-  if (count > 2e4) throw failure2(["时间范围过长，单次最多规划 20,000 个镜头，请按章节导入"]);
+  if (count > 2e4) throw failure2(["\u65F6\u95F4\u8303\u56F4\u8FC7\u957F\uFF0C\u5355\u6B21\u6700\u591A\u89C4\u5212 20,000 \u4E2A\u955C\u5934\uFF0C\u8BF7\u6309\u7AE0\u8282\u5BFC\u5165"]);
   const base = Math.floor(duration / count), extra = duration % count;
   const result = [];
   for (let i = 0, start = startMs; i < count; i++) {
@@ -817,8 +817,8 @@ function buildTimelineUncached(sourceText, srtText, options = {}) {
   const doc = sourceDocument(sourceText);
   const alignmentVersion = options.alignmentVersion ?? ALIGNMENT_VERSION;
   const plannerVersion = options.plannerVersion ?? PLANNER_VERSION;
-  if (![1, PLANNER_VERSION].includes(plannerVersion)) throw failure2(["不支持的分镜规划版本，请更新应用"]);
-  if (![1, ALIGNMENT_VERSION].includes(alignmentVersion)) throw failure2(["不支持的字幕关联版本，请更新应用"]);
+  if (![1, PLANNER_VERSION].includes(plannerVersion)) throw failure2(["\u4E0D\u652F\u6301\u7684\u5206\u955C\u89C4\u5212\u7248\u672C\uFF0C\u8BF7\u66F4\u65B0\u5E94\u7528"]);
+  if (![1, ALIGNMENT_VERSION].includes(alignmentVersion)) throw failure2(["\u4E0D\u652F\u6301\u7684\u5B57\u5E55\u5173\u8054\u7248\u672C\uFF0C\u8BF7\u66F4\u65B0\u5E94\u7528"]);
   const parsed = parseSrt(srtText);
   const alignment = alignmentVersion === 1 ? null : alignSrtToSource(sourceText, parsed, doc);
   if (alignment?.alignmentStatus === "blocked") throw alignmentFailure(alignment);
@@ -858,7 +858,7 @@ function buildTimelineUncached(sourceText, srtText, options = {}) {
     shots.push(...planSrtRanges(sourceText, cues));
     cursor = cues.at(-1).endMs;
   }
-  if (shots.length > 2e4) throw failure2(["单次最多规划 20,000 个镜头，请按章节导入"]);
+  if (shots.length > 2e4) throw failure2(["\u5355\u6B21\u6700\u591A\u89C4\u5212 20,000 \u4E2A\u955C\u5934\uFF0C\u8BF7\u6309\u7AE0\u8282\u5BFC\u5165"]);
   const input = inputVersion(sourceText, "srt", srtText);
   const legacyVersion = alignment ? `srt-v${alignmentVersion}-${input}-${alignmentFingerprint(JSON.stringify(alignment.mappings))}` : input;
   const version = plannerVersion === 1 ? legacyVersion : `${legacyVersion}-p${plannerVersion}-${alignmentFingerprint(JSON.stringify(shots))}`;
@@ -877,24 +877,24 @@ function refreshSrtPlanTiming(plan, timeline = buildSrtTimeline(plan.sourceText,
 function assertSrtPlan(sourceText, plan, input) {
   const mode = normalizeSourceMode(input?.sourceMode ?? plan?.sourceMode);
   if (mode !== "srt") {
-    if (plan?.sourceMode === "srt") throw failure2(["来源模式已改变，请重新规划"]);
+    if (plan?.sourceMode === "srt") throw failure2(["\u6765\u6E90\u6A21\u5F0F\u5DF2\u6539\u53D8\uFF0C\u8BF7\u91CD\u65B0\u89C4\u5212"]);
     return;
   }
-  if (plan?.sourceMode !== "srt") throw failure2(["SRT 模式缺少时间规划"]);
-  if (input?.alignmentVersion != null && input.alignmentVersion !== (plan.alignmentVersion ?? 1)) throw failure2(["字幕关联版本与输入快照不一致，请重新规划"]);
-  if (plan.sourceText !== sourceText || plan.sourceVersion !== sourceDocument(sourceText).version) throw failure2(["原文来源已改变，请重新规划"]);
+  if (plan?.sourceMode !== "srt") throw failure2(["SRT \u6A21\u5F0F\u7F3A\u5C11\u65F6\u95F4\u89C4\u5212"]);
+  if (input?.alignmentVersion != null && input.alignmentVersion !== (plan.alignmentVersion ?? 1)) throw failure2(["\u5B57\u5E55\u5173\u8054\u7248\u672C\u4E0E\u8F93\u5165\u5FEB\u7167\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u91CD\u65B0\u89C4\u5212"]);
+  if (plan.sourceText !== sourceText || plan.sourceVersion !== sourceDocument(sourceText).version) throw failure2(["\u539F\u6587\u6765\u6E90\u5DF2\u6539\u53D8\uFF0C\u8BF7\u91CD\u65B0\u89C4\u5212"]);
   const srtText = input?.srtText ?? plan.srtText;
-  if (input?.plannerVersion != null && input.plannerVersion !== (plan.plannerVersion ?? 1)) throw failure2(["分镜规划版本与输入快照不一致"]);
+  if (input?.plannerVersion != null && input.plannerVersion !== (plan.plannerVersion ?? 1)) throw failure2(["\u5206\u955C\u89C4\u5212\u7248\u672C\u4E0E\u8F93\u5165\u5FEB\u7167\u4E0D\u4E00\u81F4"]);
   const timeline = buildSrtTimeline(sourceText, srtText, { alignmentVersion: plan.alignmentVersion ?? 1, plannerVersion: plan.plannerVersion ?? 1 });
-  if (!Array.isArray(plan.shots) || !plan.shots.length) throw failure2(["分镜计划为空"]);
-  if (plan.shots.some((s) => typeof s.id !== "string" || !s.id.trim() || s.id.length > 256) || new Set(plan.shots.map((s) => s.id)).size !== plan.shots.length) throw failure2(["分镜身份无效或重复"]);
+  if (!Array.isArray(plan.shots) || !plan.shots.length) throw failure2(["\u5206\u955C\u8BA1\u5212\u4E3A\u7A7A"]);
+  if (plan.shots.some((s) => typeof s.id !== "string" || !s.id.trim() || s.id.length > 256) || new Set(plan.shots.map((s) => s.id)).size !== plan.shots.length) throw failure2(["\u5206\u955C\u8EAB\u4EFD\u65E0\u6548\u6216\u91CD\u590D"]);
   const expectedVersion = plan.plannerVersion === 2 ? refreshSrtPlanTiming({ ...plan }, timeline).timelineVersion : timeline.timelineVersion;
-  if (plan.timelineVersion !== expectedVersion || plan.baseTimelineVersion && plan.baseTimelineVersion !== timeline.timelineVersion || plan.srtText !== srtText) throw failure2(["SRT 来源或剪辑时间版本已改变，请重新规划"]);
-  if (plan.alignmentVersion === ALIGNMENT_VERSION && canonicalJson(alignmentMetadata(plan)) !== canonicalJson(alignmentMetadata(timeline))) throw failure2(["字幕关联记录与来源不一致，请重新规划"]);
+  if (plan.timelineVersion !== expectedVersion || plan.baseTimelineVersion && plan.baseTimelineVersion !== timeline.timelineVersion || plan.srtText !== srtText) throw failure2(["SRT \u6765\u6E90\u6216\u526A\u8F91\u65F6\u95F4\u7248\u672C\u5DF2\u6539\u53D8\uFF0C\u8BF7\u91CD\u65B0\u89C4\u5212"]);
+  if (plan.alignmentVersion === ALIGNMENT_VERSION && canonicalJson(alignmentMetadata(plan)) !== canonicalJson(alignmentMetadata(timeline))) throw failure2(["\u5B57\u5E55\u5173\u8054\u8BB0\u5F55\u4E0E\u6765\u6E90\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u91CD\u65B0\u89C4\u5212"]);
   let cursor = 0, cueCursor = 0;
   for (const shot of plan.shots || []) {
     generationSeconds(shot.durationMs);
-    if (shot.startMs !== cursor || shot.endMs - shot.startMs !== shot.durationMs) throw failure2(["分镜时间线必须连续、无重叠且时长准确"]);
+    if (shot.startMs !== cursor || shot.endMs - shot.startMs !== shot.durationMs) throw failure2(["\u5206\u955C\u65F6\u95F4\u7EBF\u5FC5\u987B\u8FDE\u7EED\u3001\u65E0\u91CD\u53E0\u4E14\u65F6\u957F\u51C6\u786E"]);
     while (cueCursor < timeline.cues.length && timeline.cues[cueCursor].endMs <= shot.startMs) cueCursor++;
     const overlaps = [];
     for (let i = cueCursor; i < timeline.cues.length && timeline.cues[i].startMs < shot.endMs; i++) overlaps.push(timeline.cues[i]);
@@ -902,16 +902,16 @@ function assertSrtPlan(sourceText, plan, input) {
     const expected = hold ? [timeline.cues[cueCursor - 1] || timeline.cues[0]] : overlaps;
     const subtitleRefs = expected.map((c) => c.id);
     const sourceRefs = [...new Set(expected.flatMap((c) => c.sourceRefs))];
-    if (JSON.stringify(shot.subtitleRefs) !== JSON.stringify(subtitleRefs) || JSON.stringify(shot.sourceRefs) !== JSON.stringify(sourceRefs)) throw failure2(["镜头的字幕或原文引用与时间范围不一致"]);
-    if (plan.alignmentVersion === ALIGNMENT_VERSION && JSON.stringify(shot.diagnosticIds || []) !== JSON.stringify([...new Set(expected.flatMap((c) => c.diagnosticIds || []))])) throw failure2(["镜头的识别差异记录与来源不一致"]);
-    if (shot.videoDurationSeconds !== generationSeconds(shot.durationMs)) throw failure2(["视频生成时长与分镜时间不一致"]);
+    if (JSON.stringify(shot.subtitleRefs) !== JSON.stringify(subtitleRefs) || JSON.stringify(shot.sourceRefs) !== JSON.stringify(sourceRefs)) throw failure2(["\u955C\u5934\u7684\u5B57\u5E55\u6216\u539F\u6587\u5F15\u7528\u4E0E\u65F6\u95F4\u8303\u56F4\u4E0D\u4E00\u81F4"]);
+    if (plan.alignmentVersion === ALIGNMENT_VERSION && JSON.stringify(shot.diagnosticIds || []) !== JSON.stringify([...new Set(expected.flatMap((c) => c.diagnosticIds || []))])) throw failure2(["\u955C\u5934\u7684\u8BC6\u522B\u5DEE\u5F02\u8BB0\u5F55\u4E0E\u6765\u6E90\u4E0D\u4E00\u81F4"]);
+    if (shot.videoDurationSeconds !== generationSeconds(shot.durationMs)) throw failure2(["\u89C6\u9891\u751F\u6210\u65F6\u957F\u4E0E\u5206\u955C\u65F6\u95F4\u4E0D\u4E00\u81F4"]);
     if (plan.plannerVersion === 2) {
       const associations = rangeAssociations(timeline.cues, shot.startMs, shot.endMs);
-      if (["speechRanges", "silenceRanges"].some((key) => canonicalJson(shot[key]) !== canonicalJson(associations[key]))) throw failure2(["镜头内的朗读或停顿区间与字幕不一致"]);
+      if (["speechRanges", "silenceRanges"].some((key) => canonicalJson(shot[key]) !== canonicalJson(associations[key]))) throw failure2(["\u955C\u5934\u5185\u7684\u6717\u8BFB\u6216\u505C\u987F\u533A\u95F4\u4E0E\u5B57\u5E55\u4E0D\u4E00\u81F4"]);
     }
     cursor = shot.endMs;
   }
-  if (!plan.shots?.length || cursor !== timeline.durationMs) throw failure2(["分镜未完整覆盖 SRT 时间线"]);
+  if (!plan.shots?.length || cursor !== timeline.durationMs) throw failure2(["\u5206\u955C\u672A\u5B8C\u6574\u8986\u76D6 SRT \u65F6\u95F4\u7EBF"]);
   assertCoverage(sourceDocument(sourceText), plan.shots);
   return timeline;
 }
@@ -945,16 +945,16 @@ function indexFor(doc) {
 function sourceIds(value) {
   return [...new Set(String(value || "").match(/U\d{6}/g) || [])];
 }
-function numberedText(value, marker = "分镜") {
-  const firstField = marker === "镜头" ? "(?:镜头ID|镜头文案)" : "(?:时间|镜头文案)";
-  const normalized = String(value || "").replace(/\r\n?/g, "\n").replace(new RegExp(`(^|\\n)\\s*${marker}\\s*(\\d+)\\s*[：:]?\\s*(?=${firstField}\\s*[：:])`, "g"), "$1" + marker + "$2\n");
-  return [...normalized.matchAll(new RegExp(`(?:^|\\n)\\s*${marker}\\s*(\\d+)\\s*[：:]?\\s*\\n([\\s\\S]*?)(?=\\n\\s*${marker}\\s*\\d+\\s*[：:]?\\s*\\n|$)`, "g"))].map((m) => ({ order: Number(m[1]), body: m[2].trim() }));
+function numberedText(value, marker = "\u5206\u955C") {
+  const firstField = marker === "\u955C\u5934" ? "(?:\u955C\u5934ID|\u955C\u5934\u6587\u6848)" : "(?:\u65F6\u95F4|\u955C\u5934\u6587\u6848)";
+  const normalized = String(value || "").replace(/\r\n?/g, "\n").replace(new RegExp(`(^|\\n)\\s*${marker}\\s*(\\d+)\\s*[\uFF1A:]?\\s*(?=${firstField}\\s*[\uFF1A:])`, "g"), "$1" + marker + "$2\n");
+  return [...normalized.matchAll(new RegExp(`(?:^|\\n)\\s*${marker}\\s*(\\d+)\\s*[\uFF1A:]?\\s*\\n([\\s\\S]*?)(?=\\n\\s*${marker}\\s*\\d+\\s*[\uFF1A:]?\\s*\\n|$)`, "g"))].map((m) => ({ order: Number(m[1]), body: m[2].trim() }));
 }
 function field(body, name) {
-  return String(body || "").match(new RegExp(`^${name}\\s*[：:]\\s*(.*)$`, "m"))?.[1]?.trim() || "";
+  return String(body || "").match(new RegExp(`^${name}\\s*[\uFF1A:]\\s*(.*)$`, "m"))?.[1]?.trim() || "";
 }
 function references(body) {
-  return sourceIds(field(body, "原文引用"));
+  return sourceIds(field(body, "\u539F\u6587\u5F15\u7528"));
 }
 function coverage(doc, shots) {
   const known = new Set(doc.units.map((u) => u.id));
@@ -964,16 +964,16 @@ function coverage(doc, shots) {
   let previous = -1;
   const shotIds = /* @__PURE__ */ new Set();
   for (const shot of shots || []) {
-    if (!shot.id || shotIds.has(shot.id)) errors.push("镜头身份缺失或重复");
+    if (!shot.id || shotIds.has(shot.id)) errors.push("\u955C\u5934\u8EAB\u4EFD\u7F3A\u5931\u6216\u91CD\u590D");
     shotIds.add(shot.id);
     const refs = shot.sourceRefs || [];
-    if (!refs.length) errors.push("存在未关联原文的分镜");
+    if (!refs.length) errors.push("\u5B58\u5728\u672A\u5173\u8054\u539F\u6587\u7684\u5206\u955C");
     const positions = refs.map((id2) => indexFor(doc).get(id2)?.position ?? -1);
-    if (positions.some((p, i) => i && p !== positions[i - 1] + 1)) errors.push("每镜原文必须连续且按顺序排列");
-    if (positions.length && positions[0] < previous) errors.push("分镜原文顺序倒置");
+    if (positions.some((p, i) => i && p !== positions[i - 1] + 1)) errors.push("\u6BCF\u955C\u539F\u6587\u5FC5\u987B\u8FDE\u7EED\u4E14\u6309\u987A\u5E8F\u6392\u5217");
+    if (positions.length && positions[0] < previous) errors.push("\u5206\u955C\u539F\u6587\u987A\u5E8F\u5012\u7F6E");
     if (positions.length) previous = positions[0];
     for (const id2 of refs) {
-      if (!known.has(id2)) errors.push(`无效原文引用 ${id2}`);
+      if (!known.has(id2)) errors.push(`\u65E0\u6548\u539F\u6587\u5F15\u7528 ${id2}`);
       if (seen.has(id2)) shared.add(id2);
       seen.add(id2);
     }
@@ -986,35 +986,35 @@ function coverage(doc, shots) {
 }
 function assertCoverage(doc, shots) {
   const result = coverage(doc, shots);
-  if (result.errors.length || result.missing.length) throw new Error([...result.errors, result.missing.length ? `原文未完整覆盖：${result.missing.slice(0, 8).join("、")}` : ""].filter(Boolean).join("；"));
+  if (result.errors.length || result.missing.length) throw new Error([...result.errors, result.missing.length ? `\u539F\u6587\u672A\u5B8C\u6574\u8986\u76D6\uFF1A${result.missing.slice(0, 8).join("\u3001")}` : ""].filter(Boolean).join("\uFF1B"));
   return result;
 }
 function draftPlan(doc, output, version) {
   const blocks = numberedText(output);
-  if (!blocks.length || blocks.some((b, i) => b.order !== i + 1)) throw new Error("分镜编号必须连续，不能缺失或重复");
+  if (!blocks.length || blocks.some((b, i) => b.order !== i + 1)) throw new Error("\u5206\u955C\u7F16\u53F7\u5FC5\u987B\u8FDE\u7EED\uFF0C\u4E0D\u80FD\u7F3A\u5931\u6216\u91CD\u590D");
   const planVersion = version || `plan-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
   const shots = blocks.map((b, i) => ({ id: `${planVersion}-${i + 1}`, sourceRefs: references(b.body), script: b.body, review: { status: "PENDING", findings: [] } }));
   assertCoverage(doc, shots);
   return { version: planVersion, sourceVersion: doc.version, sourceText: doc.text, status: "DRAFT", shots };
 }
 function planOutput(plan) {
-  return plan.shots.map((s, i) => `分镜${i + 1}
+  return plan.shots.map((s, i) => `\u5206\u955C${i + 1}
 ${s.script.replace(/^(?:镜头ID|原文引用|时间元数据)\s*[：:].*(?:\n|$)/gm, "").trim()}
-镜头ID：${s.id}
-原文引用：${s.sourceRefs.join("、")}${plan.sourceMode === "srt" ? "\n时间元数据：" + JSON.stringify({ startMs: s.startMs, endMs: s.endMs, durationMs: s.durationMs, subtitleRefs: s.subtitleRefs, videoDurationSeconds: s.videoDurationSeconds, kind: s.kind, speechRanges: s.speechRanges, silenceRanges: s.silenceRanges, fallbackReason: s.fallbackReason, diagnosticIds: s.diagnosticIds || [] }) : ""}`).join("\n\n");
+\u955C\u5934ID\uFF1A${s.id}
+\u539F\u6587\u5F15\u7528\uFF1A${s.sourceRefs.join("\u3001")}${plan.sourceMode === "srt" ? "\n\u65F6\u95F4\u5143\u6570\u636E\uFF1A" + JSON.stringify({ startMs: s.startMs, endMs: s.endMs, durationMs: s.durationMs, subtitleRefs: s.subtitleRefs, videoDurationSeconds: s.videoDurationSeconds, kind: s.kind, speechRanges: s.speechRanges, silenceRanges: s.silenceRanges, fallbackReason: s.fallbackReason, diagnosticIds: s.diagnosticIds || [] }) : ""}`).join("\n\n");
 }
 function assertLocked(source, plan, input) {
-  if (!plan || plan.status !== "LOCKED") throw new Error("请先核对原文并确认锁定分镜规划");
+  if (!plan || plan.status !== "LOCKED") throw new Error("\u8BF7\u5148\u6838\u5BF9\u539F\u6587\u5E76\u786E\u8BA4\u9501\u5B9A\u5206\u955C\u89C4\u5212");
   const doc = sourceDocument(source);
-  if (plan.sourceText !== doc.text || plan.sourceVersion !== doc.version) throw new Error("来源已变更，请重新规划");
+  if (plan.sourceText !== doc.text || plan.sourceVersion !== doc.version) throw new Error("\u6765\u6E90\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u65B0\u89C4\u5212");
   assertCoverage(doc, plan.shots);
   assertSrtPlan(source, plan, input);
   return doc;
 }
 function validateProductionIds(output, shots) {
-  const blocks = numberedText(output, "镜头");
-  const ids = blocks.map((b) => field(b.body, "镜头ID"));
-  if (ids.length !== shots.length || ids.some((id2, i) => id2 !== shots[i].id)) throw new Error("制作资料镜头身份、数量或顺序与锁定规划不一致");
+  const blocks = numberedText(output, "\u955C\u5934");
+  const ids = blocks.map((b) => field(b.body, "\u955C\u5934ID"));
+  if (ids.length !== shots.length || ids.some((id2, i) => id2 !== shots[i].id)) throw new Error("\u5236\u4F5C\u8D44\u6599\u955C\u5934\u8EAB\u4EFD\u3001\u6570\u91CF\u6216\u987A\u5E8F\u4E0E\u9501\u5B9A\u89C4\u5212\u4E0D\u4E00\u81F4");
   return blocks;
 }
 
@@ -1023,34 +1023,16 @@ var BATCH_REFERENCE_LIMIT = 8;
 var BATCH_REFERENCE_MAX_BYTES = 512 * 1024;
 var BATCH_REFERENCE_TOTAL_BYTES = BATCH_REFERENCE_LIMIT * BATCH_REFERENCE_MAX_BYTES;
 
-// server/src/lib/image-model-capabilities.mjs
-var BAILIAN_IMAGE_MODELS = [
-  { id: "qwen-image-3.0-pro", name: "千问 Image 3.0 Pro · 百炼 · plan计划2", maxReferenceImages: 3 },
-  { id: "wan2.7-image", name: "万相 2.7 Image · 百炼 · plan计划2", maxReferenceImages: 8 },
-  { id: "wan2.7-image-pro", name: "万相 2.7 Image Pro · 百炼 · plan计划2", maxReferenceImages: 8 }
-].map((model) => Object.freeze({
-  ...model,
-  vendor: "阿里百炼",
-  provider: "bailian",
-  providerAccount: "PLAN2",
-  transport: "dashscope",
-  billingMode: "subscription",
-  supportsReferences: true,
-  sizes: ["16:9", "4:3"],
-  qualities: ["standard"],
-  counts: [1],
-  pricePerImage: null
-}));
-
 // server/src/lib/image-request-validation.mjs
 var MAX_REFERENCE_DATA_LENGTH = 6 * 1024 * 1024;
 var IMAGE_PROMPT_MAX_LENGTH = 4e3;
 
-// server/src/lib/batch-image-production-fields.mjs
-var videoVoiceOrMusic = "背景音乐|音乐(?!厅|教室|学校|学院|工作室|排练室|家|剧院|盒)|对口型(?:动作)?|人物声音|人物说话|角色说话|说出|说话|说道|开口(?!处|部位|位置|边缘|方向|朝向)|讲话|交谈|谈话声|对话|对白|旁白|台词|配音|唱歌|唱词|哼唱|配乐|人声|朗读|独白";
-var silentTarget = `(?:(?:任何|一切|所有)\\s*)?(?:(?:人物|角色)(?:的)?\\s*)?(?:${videoVoiceOrMusic})`;
-var silentPrefix = "(?:不(?:主动)?(?:出现|包含|加入|添加|播放|使用|提供|安排|生成|需要|允许)|没有|不含|无需|禁止|严禁|避免|不得|不要|不能|不会|不应当|不应|不可|不|无)";
-var silentList = `${silentTarget}(?:\\s*(?:、|，|,|和|与|及|或|以及)\\s*${silentTarget})*`;
+// server/src/services/batch-image-production.service.js
+var IMAGE_LAYOUT_MODES = Object.freeze(["four-panel", "single-image"]);
+var videoVoiceOrMusic = "\u80CC\u666F\u97F3\u4E50|\u97F3\u4E50(?!\u5385|\u6559\u5BA4|\u5B66\u6821|\u5B66\u9662|\u5DE5\u4F5C\u5BA4|\u6392\u7EC3\u5BA4|\u5BB6|\u5267\u9662|\u76D2)|\u5BF9\u53E3\u578B(?:\u52A8\u4F5C)?|\u4EBA\u7269\u58F0\u97F3|\u4EBA\u7269\u8BF4\u8BDD|\u89D2\u8272\u8BF4\u8BDD|\u8BF4\u51FA|\u8BF4\u8BDD|\u8BF4\u9053|\u5F00\u53E3(?!\u5904|\u90E8\u4F4D|\u4F4D\u7F6E|\u8FB9\u7F18|\u65B9\u5411|\u671D\u5411)|\u8BB2\u8BDD|\u4EA4\u8C08|\u8C08\u8BDD\u58F0|\u5BF9\u8BDD|\u5BF9\u767D|\u65C1\u767D|\u53F0\u8BCD|\u914D\u97F3|\u5531\u6B4C|\u5531\u8BCD|\u54FC\u5531|\u914D\u4E50|\u4EBA\u58F0|\u6717\u8BFB|\u72EC\u767D";
+var silentTarget = `(?:(?:\u4EFB\u4F55|\u4E00\u5207|\u6240\u6709)\\s*)?(?:(?:\u4EBA\u7269|\u89D2\u8272)(?:\u7684)?\\s*)?(?:${videoVoiceOrMusic})`;
+var silentPrefix = "(?:\u4E0D(?:\u4E3B\u52A8)?(?:\u51FA\u73B0|\u5305\u542B|\u52A0\u5165|\u6DFB\u52A0|\u64AD\u653E|\u4F7F\u7528|\u63D0\u4F9B|\u5B89\u6392|\u751F\u6210|\u9700\u8981|\u5141\u8BB8)|\u6CA1\u6709|\u4E0D\u542B|\u65E0\u9700|\u7981\u6B62|\u4E25\u7981|\u907F\u514D|\u4E0D\u5F97|\u4E0D\u8981|\u4E0D\u80FD|\u4E0D\u4F1A|\u4E0D\u5E94\u5F53|\u4E0D\u5E94|\u4E0D\u53EF|\u4E0D|\u65E0)";
+var silentList = `${silentTarget}(?:\\s*(?:\u3001|\uFF0C|,|\u548C|\u4E0E|\u53CA|\u6216|\u4EE5\u53CA)\\s*${silentTarget})*`;
 function assertSilentVideoPrompt(prompt) {
   let remaining = String(prompt || "");
   remaining = remaining.replace(/(?:对话|交谈|谈话)(?:已经|已)?结束(?:之后|以后|后)的(?:无声|静默|沉默|安静|沉寂)/g, (match) => " ".repeat(match.length));
@@ -1059,34 +1041,39 @@ function assertSilentVideoPrompt(prompt) {
     return " ".repeat(match.length);
   };
   remaining = remaining.replace(/非(?:任何)?人声/g, maskConstraint);
-  remaining = remaining.replace(new RegExp(`${silentPrefix}\\s*(?:(?:出现|包含|加入|添加|播放|使用|发出|进行|有|让)\\s*)?${silentList}`, "g"), maskConstraint);
-  remaining = remaining.replace(new RegExp(`(?:${videoVoiceOrMusic})\\s*[：:]\\s*(?:无|没有|不需要)(?=\\s*(?:[，,。；;\\n]|$))`, "g"), maskConstraint);
+  remaining = remaining.replace(new RegExp(`${silentPrefix}\\s*(?:(?:\u51FA\u73B0|\u5305\u542B|\u52A0\u5165|\u6DFB\u52A0|\u64AD\u653E|\u4F7F\u7528|\u53D1\u51FA|\u8FDB\u884C|\u6709|\u8BA9)\\s*)?${silentList}`, "g"), maskConstraint);
+  remaining = remaining.replace(new RegExp(`(?:${videoVoiceOrMusic})\\s*[\uFF1A:]\\s*(?:\u65E0|\u6CA1\u6709|\u4E0D\u9700\u8981)(?=\\s*(?:[\uFF0C,\u3002\uFF1B;\\n]|$))`, "g"), maskConstraint);
   const violation = remaining.match(new RegExp(videoVoiceOrMusic));
   if (violation) {
-    throw new Error(`视频提示词包含人物声音或音乐指令（${violation[0]}）；请仅将视频提示词改为可见动作、环境声和动作音效，原文对白及旁白保留在镜头文案、语音分镜中`);
+    throw new Error(`\u89C6\u9891\u63D0\u793A\u8BCD\u5305\u542B\u4EBA\u7269\u58F0\u97F3\u6216\u97F3\u4E50\u6307\u4EE4\uFF08${violation[0]}\uFF09\uFF1B\u8BF7\u4EC5\u5C06\u89C6\u9891\u63D0\u793A\u8BCD\u6539\u4E3A\u53EF\u89C1\u52A8\u4F5C\u3001\u73AF\u5883\u58F0\u548C\u52A8\u4F5C\u97F3\u6548\uFF0C\u539F\u6587\u5BF9\u767D\u53CA\u65C1\u767D\u4FDD\u7559\u5728\u955C\u5934\u6587\u6848\u3001\u8BED\u97F3\u5206\u955C\u4E2D`);
   }
 }
-var PRODUCTION_SHOT_FIELDS = Object.freeze(["镜头文案", "图片提示词", "视频提示词", "景别", "语音分镜", "音效"]);
+var PRODUCTION_SHOT_FIELDS = Object.freeze(["\u955C\u5934\u6587\u6848", "\u56FE\u7247\u63D0\u793A\u8BCD", "\u89C6\u9891\u63D0\u793A\u8BCD", "\u666F\u522B", "\u8BED\u97F3\u5206\u955C", "\u97F3\u6548"]);
 function productionShotField(body, name) {
-  const match = String(body || "").match(new RegExp(`^[ \\t]*${name}[ \\t]*[：:][ \\t]*`, "m"));
+  const match = String(body || "").match(new RegExp(`^[ \\t]*${name}[ \\t]*[\uFF1A:][ \\t]*`, "m"));
   if (!match) return "";
   return String(body).slice(match.index + match[0].length).split(/\n[ \t]*(?:镜头ID|原文引用|镜头文案|图片提示词|视频提示词|景别|语音分镜|音效|旁白)[ \t]*[：:]/)[0].trim();
 }
 function assertProductionShotFields(body, imageLayoutMode = null) {
   const missing = PRODUCTION_SHOT_FIELDS.filter((name) => !productionShotField(body, name));
-  if (missing.length) throw new Error(`制作资料镜头字段不完整，缺少：${missing.join("、")}`);
-  const image = productionShotField(body, "图片提示词");
-  const positions = ["左上图片", "右上图片", "左下图片", "右下图片"].map((label2) => image.indexOf(label2));
-  if (imageLayoutMode === "four-panel" && (!image.includes("物理空间位置") || !image.includes("分镜图片布局") || positions.some((position, index) => position < 0 || index && position <= positions[index - 1]))) {
-    throw new Error("图片提示词未按四宫格输出，请包含物理空间位置、分镜图片布局，并依次补齐左上图片、右上图片、左下图片、右下图片");
+  if (missing.length) throw new Error(`\u5236\u4F5C\u8D44\u6599\u955C\u5934\u5B57\u6BB5\u4E0D\u5B8C\u6574\uFF0C\u7F3A\u5C11\uFF1A${missing.join("\u3001")}`);
+  const image = productionShotField(body, "\u56FE\u7247\u63D0\u793A\u8BCD");
+  const positions = ["\u5DE6\u4E0A\u56FE\u7247", "\u53F3\u4E0A\u56FE\u7247", "\u5DE6\u4E0B\u56FE\u7247", "\u53F3\u4E0B\u56FE\u7247"].map((label2) => image.indexOf(label2));
+  if (imageLayoutMode === "four-panel" && (!image.includes("\u7269\u7406\u7A7A\u95F4\u4F4D\u7F6E") || !image.includes("\u5206\u955C\u56FE\u7247\u5E03\u5C40") || positions.some((position, index) => position < 0 || index && position <= positions[index - 1]))) {
+    throw new Error("\u56FE\u7247\u63D0\u793A\u8BCD\u672A\u6309\u56DB\u5BAB\u683C\u8F93\u51FA\uFF0C\u8BF7\u5305\u542B\u7269\u7406\u7A7A\u95F4\u4F4D\u7F6E\u3001\u5206\u955C\u56FE\u7247\u5E03\u5C40\uFF0C\u5E76\u4F9D\u6B21\u8865\u9F50\u5DE6\u4E0A\u56FE\u7247\u3001\u53F3\u4E0A\u56FE\u7247\u3001\u5DE6\u4E0B\u56FE\u7247\u3001\u53F3\u4E0B\u56FE\u7247");
   }
-  if (imageLayoutMode === "single-image" && positions.every((position) => position >= 0)) throw new Error("图片提示词与单张画面模式不一致，请只描述一张完整画面");
+  if (imageLayoutMode === "single-image" && positions.every((position) => position >= 0)) throw new Error("\u56FE\u7247\u63D0\u793A\u8BCD\u4E0E\u5355\u5F20\u753B\u9762\u6A21\u5F0F\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u53EA\u63CF\u8FF0\u4E00\u5F20\u5B8C\u6574\u753B\u9762");
 }
+var productionSectionNames = Object.freeze({
+  shots: "\u955C\u5934",
+  characters: "\u4EBA\u7269",
+  locations: "\u573A\u666F"
+});
 
 // server/src/lib/replica-h3-prompt.mjs
 var REPLICA_H3_FORMAT = "h3-fl2va";
 var REPLICA_H3_PROMPT_LIMIT = 2e3;
-var alignmentStart = "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the ";
+var alignmentStart = "How the reference pictures align with the target video \u2014 Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the ";
 var alignmentEnd = "-second mark of the target video.";
 var visualField = "integrated_multimodal_description: [Shot 1] ";
 var soundField = "overall_soundscape: ";
@@ -1098,32 +1085,32 @@ var musicCue = /\b(?:background music|music plays|musical score|soundtrack|(?:pi
 var soundMusic = /\b(?:music|melody|lyrics|vocals?|piano|guitar|orchestra|drumbeat|instrumental|song|score)\b/iu;
 function validateReplicaH3Prompt(value, expectedDuration, { sourceTimed = false } = {}) {
   if (typeof value !== "string" || /[\x00-\x09\x0b\x0c\x0e-\x1f\u0085\u2028\u2029]/u.test(value)) {
-    throw new Error("H3 视频提示词须为多行文本。");
+    throw new Error("H3 \u89C6\u9891\u63D0\u793A\u8BCD\u987B\u4E3A\u591A\u884C\u6587\u672C\u3002");
   }
   const prompt = value.replace(/\r\n/g, "\n");
-  if (prompt.length > REPLICA_H3_PROMPT_LIMIT) throw new Error(`H3 视频提示词最多 ${REPLICA_H3_PROMPT_LIMIT} 字。`);
+  if (prompt.length > REPLICA_H3_PROMPT_LIMIT) throw new Error(`H3 \u89C6\u9891\u63D0\u793A\u8BCD\u6700\u591A ${REPLICA_H3_PROMPT_LIMIT} \u5B57\u3002`);
   const [alignment, visualLine, soundLine, musicLine, ...extra] = prompt.split("\n\n");
   if (extra.length || ![alignment, visualLine, soundLine, musicLine].every((part) => part && !/[\r\n]/.test(part))) {
-    throw new Error("H3 视频提示词需要四段，段落之间各留一个空行。");
+    throw new Error("H3 \u89C6\u9891\u63D0\u793A\u8BCD\u9700\u8981\u56DB\u6BB5\uFF0C\u6BB5\u843D\u4E4B\u95F4\u5404\u7559\u4E00\u4E2A\u7A7A\u884C\u3002");
   }
   const durationText = alignment.slice(alignmentStart.length, -alignmentEnd.length);
   const duration = Number(durationText);
   const validDuration = sourceTimed ? /^(?:[5-9]|1[0-5])\.\d{2}$/.test(durationText) && duration >= 5 && duration <= 15.08 : /^(?:[5-9]|1[0-5])\.00$/.test(durationText);
   if (!validDuration || alignment !== alignmentStart + durationText + alignmentEnd) {
-    throw new Error("H3 首尾帧对齐句无效，须使用 Shot 1，首帧为 0.00 秒，尾帧须使用两位小数的生成时长。");
+    throw new Error("H3 \u9996\u5C3E\u5E27\u5BF9\u9F50\u53E5\u65E0\u6548\uFF0C\u987B\u4F7F\u7528 Shot 1\uFF0C\u9996\u5E27\u4E3A 0.00 \u79D2\uFF0C\u5C3E\u5E27\u987B\u4F7F\u7528\u4E24\u4F4D\u5C0F\u6570\u7684\u751F\u6210\u65F6\u957F\u3002");
   }
   if (expectedDuration !== void 0 && duration !== expectedDuration) {
-    throw new Error(`H3 文件尾帧须与生成时长 ${expectedDuration.toFixed(2)} 秒一致。`);
+    throw new Error(`H3 \u6587\u4EF6\u5C3E\u5E27\u987B\u4E0E\u751F\u6210\u65F6\u957F ${expectedDuration.toFixed(2)} \u79D2\u4E00\u81F4\u3002`);
   }
   if (!visualLine.startsWith(visualField) || !visualLine.slice(visualField.length).trim() || !soundLine.startsWith(soundField) || !soundLine.slice(soundField.length).trim() || musicLine !== noMusic) {
-    throw new Error("H3 须依次填写单镜画面、环境声和配乐字段，配乐固定填写 N/A。");
+    throw new Error("H3 \u987B\u4F9D\u6B21\u586B\u5199\u5355\u955C\u753B\u9762\u3001\u73AF\u5883\u58F0\u548C\u914D\u4E50\u5B57\u6BB5\uFF0C\u914D\u4E50\u56FA\u5B9A\u586B\u5199 N/A\u3002");
   }
   const visual = visualLine.slice(visualField.length);
   const sound = soundLine.slice(soundField.length);
-  if (extraShots.test(visual)) throw new Error("H3 首尾帧提示词只允许一段连续的 [Shot 1]。");
+  if (extraShots.test(visual)) throw new Error("H3 \u9996\u5C3E\u5E27\u63D0\u793A\u8BCD\u53EA\u5141\u8BB8\u4E00\u6BB5\u8FDE\u7EED\u7684 [Shot 1]\u3002");
   const visualDescription = visual.replace(/"[^"]*"/g, "");
   if (castMarkers.test(prompt) || vocalSound.test(visualDescription) || vocalSound.test(sound) || musicCue.test(visualDescription) || musicCue.test(sound) || soundMusic.test(sound)) {
-    throw new Error("H3 视频只允许环境声和动作音效，人物声音、对白和配乐须移出提示词。");
+    throw new Error("H3 \u89C6\u9891\u53EA\u5141\u8BB8\u73AF\u5883\u58F0\u548C\u52A8\u4F5C\u97F3\u6548\uFF0C\u4EBA\u7269\u58F0\u97F3\u3001\u5BF9\u767D\u548C\u914D\u4E50\u987B\u79FB\u51FA\u63D0\u793A\u8BCD\u3002");
   }
   return prompt;
 }
@@ -1149,16 +1136,16 @@ function planReplicaVideoTiming(startMs, endMs, sourceStartMs = 0, mode) {
 }
 function validateReplicaVideoTiming(timing) {
   const { targetMs, outputFrames, modelFrames, mode } = timing || {};
-  if (mode !== void 0 && mode !== REPLICA_PRESERVE_SPEED) throw new Error("无法识别复刻视频的时序模式。");
+  if (mode !== void 0 && mode !== REPLICA_PRESERVE_SPEED) throw new Error("\u65E0\u6CD5\u8BC6\u522B\u590D\u523B\u89C6\u9891\u7684\u65F6\u5E8F\u6A21\u5F0F\u3002");
   if (!Number.isSafeInteger(targetMs) || targetMs < 1 || targetMs > 15e3) {
-    throw new Error("复刻分镜时长须大于 0 且不超过 15 秒，较长镜头请拆分。");
+    throw new Error("\u590D\u523B\u5206\u955C\u65F6\u957F\u987B\u5927\u4E8E 0 \u4E14\u4E0D\u8D85\u8FC7 15 \u79D2\uFF0C\u8F83\u957F\u955C\u5934\u8BF7\u62C6\u5206\u3002");
   }
   const exactFrames = targetMs * REPLICA_OUTPUT_FPS / 1e3;
   if (!Number.isSafeInteger(outputFrames) || outputFrames < 2 || outputFrames !== Math.floor(exactFrames) && outputFrames !== Math.ceil(exactFrames)) {
-    throw new Error("分镜需包含至少两个成品帧，并与原片时间线对齐。");
+    throw new Error("\u5206\u955C\u9700\u5305\u542B\u81F3\u5C11\u4E24\u4E2A\u6210\u54C1\u5E27\uFF0C\u5E76\u4E0E\u539F\u7247\u65F6\u95F4\u7EBF\u5BF9\u9F50\u3002");
   }
   const renderMs = mode === REPLICA_PRESERVE_SPEED ? Math.max(targetMs, outputFrames * 1e3 / REPLICA_OUTPUT_FPS) : targetMs;
-  if (modelFrames !== modelFramesFor(renderMs)) throw new Error("H3 生成帧数与分镜时长不一致。");
+  if (modelFrames !== modelFramesFor(renderMs)) throw new Error("H3 \u751F\u6210\u5E27\u6570\u4E0E\u5206\u955C\u65F6\u957F\u4E0D\u4E00\u81F4\u3002");
   return { targetMs, outputFrames, modelFrames, ...mode === void 0 ? {} : { mode } };
 }
 function replicaGuideFrame(outputFrame, timing) {
@@ -1179,19 +1166,19 @@ function isCustomImageStyleId(id2) {
 
 // web/src/features/batch-image/image-style.js
 var DEFAULT_IMAGE_LAYOUT_MODE = "four-panel";
-var IMAGE_LAYOUT_MODES = Object.freeze([
-  { id: "four-panel", name: "四宫格", description: "每个分镜生成一张 2×2 拼图，导出时自动拆成四张。" },
-  { id: "single-image", name: "单张画面", description: "每个分镜生成一张完整画面，导出时保留原图。" }
+var IMAGE_LAYOUT_MODES2 = Object.freeze([
+  { id: "four-panel", name: "\u56DB\u5BAB\u683C", description: "\u6BCF\u4E2A\u5206\u955C\u751F\u6210\u4E00\u5F20 2\xD72 \u62FC\u56FE\uFF0C\u5BFC\u51FA\u65F6\u81EA\u52A8\u62C6\u6210\u56DB\u5F20\u3002" },
+  { id: "single-image", name: "\u5355\u5F20\u753B\u9762", description: "\u6BCF\u4E2A\u5206\u955C\u751F\u6210\u4E00\u5F20\u5B8C\u6574\u753B\u9762\uFF0C\u5BFC\u51FA\u65F6\u4FDD\u7559\u539F\u56FE\u3002" }
 ]);
-var CHARACTER_TURNAROUND_SYSTEM_PROMPT = "人物三视图设定图，角色站立，正面、左侧面、背面三种视角并排展示，三视图比例与身高完全一致，姿势自然对称，双臂微微张开，完整全身，白色或浅灰纯色背景，专业角色设定稿风格，清晰线稿与精细上色，服装、发型、配饰、材质细节在三个视角中保持一致，无透视夸张，无裁切，无文字，无水印。";
-var FOUR_PANEL_STORYBOARD_IMAGE_PROMPT = "画面构图硬性要求：只输出一张完整的 2×2 四宫格分镜拼图。画布内必须按左上、右上、左下、右下排列四个清晰独立的画面分区，并严格对应图片提示词中的四格描述；不要只输出单一画面，不要生成四张独立图片，不要在画面中加入文字、编号或水印。";
-var SINGLE_IMAGE_STORYBOARD_IMAGE_PROMPT = "画面构图硬性要求：只输出一张完整的单幅画面。不得生成四宫格、拼图、画面分区或多张图片，不得出现左上、右上、左下、右下布局；用一个清晰构图完整表现当前分镜，保持人物、服装、场景、道具、动作和光线一致，无文字、编号或水印。";
-var BATCH_IMAGE_RESOLUTION_PROMPT = "输出规格硬性要求：最终图片画布必须为 1920×1080 像素，宽高比 16:9；不得输出其他尺寸或比例。";
+var CHARACTER_TURNAROUND_SYSTEM_PROMPT = "\u4EBA\u7269\u4E09\u89C6\u56FE\u8BBE\u5B9A\u56FE\uFF0C\u89D2\u8272\u7AD9\u7ACB\uFF0C\u6B63\u9762\u3001\u5DE6\u4FA7\u9762\u3001\u80CC\u9762\u4E09\u79CD\u89C6\u89D2\u5E76\u6392\u5C55\u793A\uFF0C\u4E09\u89C6\u56FE\u6BD4\u4F8B\u4E0E\u8EAB\u9AD8\u5B8C\u5168\u4E00\u81F4\uFF0C\u59FF\u52BF\u81EA\u7136\u5BF9\u79F0\uFF0C\u53CC\u81C2\u5FAE\u5FAE\u5F20\u5F00\uFF0C\u5B8C\u6574\u5168\u8EAB\uFF0C\u767D\u8272\u6216\u6D45\u7070\u7EAF\u8272\u80CC\u666F\uFF0C\u4E13\u4E1A\u89D2\u8272\u8BBE\u5B9A\u7A3F\u98CE\u683C\uFF0C\u6E05\u6670\u7EBF\u7A3F\u4E0E\u7CBE\u7EC6\u4E0A\u8272\uFF0C\u670D\u88C5\u3001\u53D1\u578B\u3001\u914D\u9970\u3001\u6750\u8D28\u7EC6\u8282\u5728\u4E09\u4E2A\u89C6\u89D2\u4E2D\u4FDD\u6301\u4E00\u81F4\uFF0C\u65E0\u900F\u89C6\u5938\u5F20\uFF0C\u65E0\u88C1\u5207\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002";
+var FOUR_PANEL_STORYBOARD_IMAGE_PROMPT = "\u753B\u9762\u6784\u56FE\u786C\u6027\u8981\u6C42\uFF1A\u53EA\u8F93\u51FA\u4E00\u5F20\u5B8C\u6574\u7684 2\xD72 \u56DB\u5BAB\u683C\u5206\u955C\u62FC\u56FE\u3002\u753B\u5E03\u5185\u5FC5\u987B\u6309\u5DE6\u4E0A\u3001\u53F3\u4E0A\u3001\u5DE6\u4E0B\u3001\u53F3\u4E0B\u6392\u5217\u56DB\u4E2A\u6E05\u6670\u72EC\u7ACB\u7684\u753B\u9762\u5206\u533A\uFF0C\u5E76\u4E25\u683C\u5BF9\u5E94\u56FE\u7247\u63D0\u793A\u8BCD\u4E2D\u7684\u56DB\u683C\u63CF\u8FF0\uFF1B\u4E0D\u8981\u53EA\u8F93\u51FA\u5355\u4E00\u753B\u9762\uFF0C\u4E0D\u8981\u751F\u6210\u56DB\u5F20\u72EC\u7ACB\u56FE\u7247\uFF0C\u4E0D\u8981\u5728\u753B\u9762\u4E2D\u52A0\u5165\u6587\u5B57\u3001\u7F16\u53F7\u6216\u6C34\u5370\u3002";
+var SINGLE_IMAGE_STORYBOARD_IMAGE_PROMPT = "\u753B\u9762\u6784\u56FE\u786C\u6027\u8981\u6C42\uFF1A\u53EA\u8F93\u51FA\u4E00\u5F20\u5B8C\u6574\u7684\u5355\u5E45\u753B\u9762\u3002\u4E0D\u5F97\u751F\u6210\u56DB\u5BAB\u683C\u3001\u62FC\u56FE\u3001\u753B\u9762\u5206\u533A\u6216\u591A\u5F20\u56FE\u7247\uFF0C\u4E0D\u5F97\u51FA\u73B0\u5DE6\u4E0A\u3001\u53F3\u4E0A\u3001\u5DE6\u4E0B\u3001\u53F3\u4E0B\u5E03\u5C40\uFF1B\u7528\u4E00\u4E2A\u6E05\u6670\u6784\u56FE\u5B8C\u6574\u8868\u73B0\u5F53\u524D\u5206\u955C\uFF0C\u4FDD\u6301\u4EBA\u7269\u3001\u670D\u88C5\u3001\u573A\u666F\u3001\u9053\u5177\u3001\u52A8\u4F5C\u548C\u5149\u7EBF\u4E00\u81F4\uFF0C\u65E0\u6587\u5B57\u3001\u7F16\u53F7\u6216\u6C34\u5370\u3002";
+var BATCH_IMAGE_RESOLUTION_PROMPT = "\u8F93\u51FA\u89C4\u683C\u786C\u6027\u8981\u6C42\uFF1A\u6700\u7EC8\u56FE\u7247\u753B\u5E03\u5FC5\u987B\u4E3A 1920\xD71080 \u50CF\u7D20\uFF0C\u5BBD\u9AD8\u6BD4 16:9\uFF1B\u4E0D\u5F97\u8F93\u51FA\u5176\u4ED6\u5C3A\u5BF8\u6216\u6BD4\u4F8B\u3002";
 function isFourPanelStoryboardPrompt(value) {
   const prompt = String(value || "").replace(/\s+/g, " ").trim();
-  const labels = ["左上图片", "右上图片", "左下图片", "右下图片"];
+  const labels = ["\u5DE6\u4E0A\u56FE\u7247", "\u53F3\u4E0A\u56FE\u7247", "\u5DE6\u4E0B\u56FE\u7247", "\u53F3\u4E0B\u56FE\u7247"];
   let cursor = -1;
-  return prompt.includes("物理空间位置") && prompt.includes("分镜图片布局") && labels.every((label2) => {
+  return prompt.includes("\u7269\u7406\u7A7A\u95F4\u4F4D\u7F6E") && prompt.includes("\u5206\u955C\u56FE\u7247\u5E03\u5C40") && labels.every((label2) => {
     const next = prompt.indexOf(label2, cursor + 1);
     if (next < 0) return false;
     cursor = next;
@@ -1199,28 +1186,28 @@ function isFourPanelStoryboardPrompt(value) {
   });
 }
 var IMAGE_STYLE_PRESETS = Object.freeze([
-  { id: "anime-illustration", name: "动漫插画", prompt: "高品质动漫插画风格，清晰线稿，细腻上色与柔和光影，色彩协调，角色表情和材质细节准确，画面干净统一，无文字，无水印。" },
-  { id: "japanese-cel-shaded", name: "日系赛璐璐", prompt: "日系赛璐璐动画美术风格，轮廓清晰，分区明快的平涂与简洁阴影，色彩纯净，画面具有专业动画设定感，无文字，无水印。" },
-  { id: "cinematic-realism", name: "电影写实", prompt: "电影级写实视觉风格，真实材质与自然肤质，可信的光影和景深，克制调色，画面细节丰富且具有叙事氛围，无文字，无水印。" },
-  { id: "chinese-illustration", name: "国风插画", prompt: "现代国风插画风格，东方审美构图，雅致配色，线条与装饰细节精致，传统韵味与当代视觉语言协调，无文字，无水印。" },
-  { id: "ink-wash", name: "水墨", prompt: "中国水墨画风格，墨色浓淡自然，留白克制，笔触富有呼吸感，画面意境清雅，主体辨识清晰，无文字，无水印。" },
-  { id: "watercolor", name: "水彩", prompt: "透明水彩插画风格，纸面肌理细腻，色彩轻盈通透，边缘自然晕染，光感柔和，主体层次清晰，无文字，无水印。" },
-  { id: "oil-painting", name: "油画", prompt: "写实油画风格，富有层次的笔触与颜料质感，色彩厚重而协调，光影饱满，画面具有艺术收藏级完成度，无文字，无水印。" },
-  { id: "3d-animation", name: "3D 动画", prompt: "高品质 3D 动画电影风格，造型精致，材质可信，柔和全局光照，画面明快且有电影级细节，无文字，无水印。" },
-  { id: "pixel-art", name: "像素艺术", prompt: "精致像素艺术风格，像素颗粒和色块边界清晰，有限调色但层次丰富，构图可读性强，保持主体特征一致，无文字，无水印。" },
-  { id: "children-picture-book", name: "儿童绘本", prompt: "温暖儿童绘本插画风格，造型亲和，色彩柔和明快，构图清楚，细节具有手绘温度，适合叙事阅读，无文字，无水印。" }
+  { id: "anime-illustration", name: "\u52A8\u6F2B\u63D2\u753B", prompt: "\u9AD8\u54C1\u8D28\u52A8\u6F2B\u63D2\u753B\u98CE\u683C\uFF0C\u6E05\u6670\u7EBF\u7A3F\uFF0C\u7EC6\u817B\u4E0A\u8272\u4E0E\u67D4\u548C\u5149\u5F71\uFF0C\u8272\u5F69\u534F\u8C03\uFF0C\u89D2\u8272\u8868\u60C5\u548C\u6750\u8D28\u7EC6\u8282\u51C6\u786E\uFF0C\u753B\u9762\u5E72\u51C0\u7EDF\u4E00\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" },
+  { id: "japanese-cel-shaded", name: "\u65E5\u7CFB\u8D5B\u7490\u7490", prompt: "\u65E5\u7CFB\u8D5B\u7490\u7490\u52A8\u753B\u7F8E\u672F\u98CE\u683C\uFF0C\u8F6E\u5ED3\u6E05\u6670\uFF0C\u5206\u533A\u660E\u5FEB\u7684\u5E73\u6D82\u4E0E\u7B80\u6D01\u9634\u5F71\uFF0C\u8272\u5F69\u7EAF\u51C0\uFF0C\u753B\u9762\u5177\u6709\u4E13\u4E1A\u52A8\u753B\u8BBE\u5B9A\u611F\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" },
+  { id: "cinematic-realism", name: "\u7535\u5F71\u5199\u5B9E", prompt: "\u7535\u5F71\u7EA7\u5199\u5B9E\u89C6\u89C9\u98CE\u683C\uFF0C\u771F\u5B9E\u6750\u8D28\u4E0E\u81EA\u7136\u80A4\u8D28\uFF0C\u53EF\u4FE1\u7684\u5149\u5F71\u548C\u666F\u6DF1\uFF0C\u514B\u5236\u8C03\u8272\uFF0C\u753B\u9762\u7EC6\u8282\u4E30\u5BCC\u4E14\u5177\u6709\u53D9\u4E8B\u6C1B\u56F4\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" },
+  { id: "chinese-illustration", name: "\u56FD\u98CE\u63D2\u753B", prompt: "\u73B0\u4EE3\u56FD\u98CE\u63D2\u753B\u98CE\u683C\uFF0C\u4E1C\u65B9\u5BA1\u7F8E\u6784\u56FE\uFF0C\u96C5\u81F4\u914D\u8272\uFF0C\u7EBF\u6761\u4E0E\u88C5\u9970\u7EC6\u8282\u7CBE\u81F4\uFF0C\u4F20\u7EDF\u97F5\u5473\u4E0E\u5F53\u4EE3\u89C6\u89C9\u8BED\u8A00\u534F\u8C03\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" },
+  { id: "ink-wash", name: "\u6C34\u58A8", prompt: "\u4E2D\u56FD\u6C34\u58A8\u753B\u98CE\u683C\uFF0C\u58A8\u8272\u6D53\u6DE1\u81EA\u7136\uFF0C\u7559\u767D\u514B\u5236\uFF0C\u7B14\u89E6\u5BCC\u6709\u547C\u5438\u611F\uFF0C\u753B\u9762\u610F\u5883\u6E05\u96C5\uFF0C\u4E3B\u4F53\u8FA8\u8BC6\u6E05\u6670\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" },
+  { id: "watercolor", name: "\u6C34\u5F69", prompt: "\u900F\u660E\u6C34\u5F69\u63D2\u753B\u98CE\u683C\uFF0C\u7EB8\u9762\u808C\u7406\u7EC6\u817B\uFF0C\u8272\u5F69\u8F7B\u76C8\u901A\u900F\uFF0C\u8FB9\u7F18\u81EA\u7136\u6655\u67D3\uFF0C\u5149\u611F\u67D4\u548C\uFF0C\u4E3B\u4F53\u5C42\u6B21\u6E05\u6670\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" },
+  { id: "oil-painting", name: "\u6CB9\u753B", prompt: "\u5199\u5B9E\u6CB9\u753B\u98CE\u683C\uFF0C\u5BCC\u6709\u5C42\u6B21\u7684\u7B14\u89E6\u4E0E\u989C\u6599\u8D28\u611F\uFF0C\u8272\u5F69\u539A\u91CD\u800C\u534F\u8C03\uFF0C\u5149\u5F71\u9971\u6EE1\uFF0C\u753B\u9762\u5177\u6709\u827A\u672F\u6536\u85CF\u7EA7\u5B8C\u6210\u5EA6\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" },
+  { id: "3d-animation", name: "3D \u52A8\u753B", prompt: "\u9AD8\u54C1\u8D28 3D \u52A8\u753B\u7535\u5F71\u98CE\u683C\uFF0C\u9020\u578B\u7CBE\u81F4\uFF0C\u6750\u8D28\u53EF\u4FE1\uFF0C\u67D4\u548C\u5168\u5C40\u5149\u7167\uFF0C\u753B\u9762\u660E\u5FEB\u4E14\u6709\u7535\u5F71\u7EA7\u7EC6\u8282\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" },
+  { id: "pixel-art", name: "\u50CF\u7D20\u827A\u672F", prompt: "\u7CBE\u81F4\u50CF\u7D20\u827A\u672F\u98CE\u683C\uFF0C\u50CF\u7D20\u9897\u7C92\u548C\u8272\u5757\u8FB9\u754C\u6E05\u6670\uFF0C\u6709\u9650\u8C03\u8272\u4F46\u5C42\u6B21\u4E30\u5BCC\uFF0C\u6784\u56FE\u53EF\u8BFB\u6027\u5F3A\uFF0C\u4FDD\u6301\u4E3B\u4F53\u7279\u5F81\u4E00\u81F4\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" },
+  { id: "children-picture-book", name: "\u513F\u7AE5\u7ED8\u672C", prompt: "\u6E29\u6696\u513F\u7AE5\u7ED8\u672C\u63D2\u753B\u98CE\u683C\uFF0C\u9020\u578B\u4EB2\u548C\uFF0C\u8272\u5F69\u67D4\u548C\u660E\u5FEB\uFF0C\u6784\u56FE\u6E05\u695A\uFF0C\u7EC6\u8282\u5177\u6709\u624B\u7ED8\u6E29\u5EA6\uFF0C\u9002\u5408\u53D9\u4E8B\u9605\u8BFB\uFF0C\u65E0\u6587\u5B57\uFF0C\u65E0\u6C34\u5370\u3002" }
 ]);
 function getImageStyle(styleId, customStyles = []) {
   if (isCustomImageStyleId(styleId)) return customStyles.find((item) => item.id === styleId);
   return IMAGE_STYLE_PRESETS.find((item) => item.id === styleId) || IMAGE_STYLE_PRESETS[0];
 }
 function normalizeImageLayoutMode(value) {
-  return IMAGE_LAYOUT_MODES.some((item) => item.id === value) ? value : DEFAULT_IMAGE_LAYOUT_MODE;
+  return IMAGE_LAYOUT_MODES2.some((item) => item.id === value) ? value : DEFAULT_IMAGE_LAYOUT_MODE;
 }
 function composeImagePrompt({ targetType, targetPrompt, styleId, styleSnapshot, imageLayoutMode = DEFAULT_IMAGE_LAYOUT_MODE }) {
   const target = String(targetPrompt || "").trim();
   const style = styleSnapshot ?? getImageStyle(styleId);
-  if (!style) throw new Error("自定义画风不可用，请重新选择画风。");
+  if (!style) throw new Error("\u81EA\u5B9A\u4E49\u753B\u98CE\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u753B\u98CE\u3002");
   const layoutMode = normalizeImageLayoutMode(imageLayoutMode);
   return [
     target,
@@ -1228,7 +1215,7 @@ function composeImagePrompt({ targetType, targetPrompt, styleId, styleSnapshot, 
     targetType === "scene" && layoutMode === "single-image" ? SINGLE_IMAGE_STORYBOARD_IMAGE_PROMPT : "",
     targetType === "character" ? CHARACTER_TURNAROUND_SYSTEM_PROMPT : "",
     BATCH_IMAGE_RESOLUTION_PROMPT,
-    `画风系统提示词：${style.prompt}`
+    `\u753B\u98CE\u7CFB\u7EDF\u63D0\u793A\u8BCD\uFF1A${style.prompt}`
   ].filter(Boolean).join("\n\n");
 }
 
@@ -1255,12 +1242,12 @@ function createTextAutomationState() {
   };
 }
 var demoScenes = [
-  ["雨后的旧站台", "傍晚的旧火车站，雨水沿着玻璃顶棚滑落，女孩攥着一封未拆开的信，站台尽头有一束暖光。", "电影感中景，雨后站台，暖黄灯光与冷灰天空对比，女孩侧身握着信件，细腻胶片质感"],
-  ["列车缓缓进站", "列车的灯光穿过雨幕，女孩抬头望向车门，风吹起她浅色风衣的衣角。", "低机位广角，列车驶入雨夜站台，车灯形成柔和光晕，人物在画面右侧，电影叙事构图"],
-  ["熟悉的身影", "车门打开，一位撑着黑伞的人停在门口。女孩向前迈了一步，又克制地停下。", "长焦中景，打开的列车门与人物对望，雨滴前景虚化，克制的情绪张力，写实电影光影"],
-  ["信被风吹开", "风把信纸吹开，字迹在暖光里轻轻晃动。女孩低头读信，眼眶微红。", "特写，手中的信纸与雨滴，暖光照亮纸面，背景化为柔焦的列车灯光，细节丰富"],
-  ["并肩离开", "两人没有说话，撑同一把伞走向站台出口，列车在身后缓慢离开。", "背影远景，雨夜站台，两人共伞离开，列车尾灯拉出微弱光轨，留白与叙事感"],
-  ["新的清晨", "清晨的窗边，信被放进书里，窗外的城市重新明亮起来。", "安静室内，窗边书桌与摊开的书，清晨自然光，温柔克制的收束镜头"]
+  ["\u96E8\u540E\u7684\u65E7\u7AD9\u53F0", "\u508D\u665A\u7684\u65E7\u706B\u8F66\u7AD9\uFF0C\u96E8\u6C34\u6CBF\u7740\u73BB\u7483\u9876\u68DA\u6ED1\u843D\uFF0C\u5973\u5B69\u6525\u7740\u4E00\u5C01\u672A\u62C6\u5F00\u7684\u4FE1\uFF0C\u7AD9\u53F0\u5C3D\u5934\u6709\u4E00\u675F\u6696\u5149\u3002", "\u7535\u5F71\u611F\u4E2D\u666F\uFF0C\u96E8\u540E\u7AD9\u53F0\uFF0C\u6696\u9EC4\u706F\u5149\u4E0E\u51B7\u7070\u5929\u7A7A\u5BF9\u6BD4\uFF0C\u5973\u5B69\u4FA7\u8EAB\u63E1\u7740\u4FE1\u4EF6\uFF0C\u7EC6\u817B\u80F6\u7247\u8D28\u611F"],
+  ["\u5217\u8F66\u7F13\u7F13\u8FDB\u7AD9", "\u5217\u8F66\u7684\u706F\u5149\u7A7F\u8FC7\u96E8\u5E55\uFF0C\u5973\u5B69\u62AC\u5934\u671B\u5411\u8F66\u95E8\uFF0C\u98CE\u5439\u8D77\u5979\u6D45\u8272\u98CE\u8863\u7684\u8863\u89D2\u3002", "\u4F4E\u673A\u4F4D\u5E7F\u89D2\uFF0C\u5217\u8F66\u9A76\u5165\u96E8\u591C\u7AD9\u53F0\uFF0C\u8F66\u706F\u5F62\u6210\u67D4\u548C\u5149\u6655\uFF0C\u4EBA\u7269\u5728\u753B\u9762\u53F3\u4FA7\uFF0C\u7535\u5F71\u53D9\u4E8B\u6784\u56FE"],
+  ["\u719F\u6089\u7684\u8EAB\u5F71", "\u8F66\u95E8\u6253\u5F00\uFF0C\u4E00\u4F4D\u6491\u7740\u9ED1\u4F1E\u7684\u4EBA\u505C\u5728\u95E8\u53E3\u3002\u5973\u5B69\u5411\u524D\u8FC8\u4E86\u4E00\u6B65\uFF0C\u53C8\u514B\u5236\u5730\u505C\u4E0B\u3002", "\u957F\u7126\u4E2D\u666F\uFF0C\u6253\u5F00\u7684\u5217\u8F66\u95E8\u4E0E\u4EBA\u7269\u5BF9\u671B\uFF0C\u96E8\u6EF4\u524D\u666F\u865A\u5316\uFF0C\u514B\u5236\u7684\u60C5\u7EEA\u5F20\u529B\uFF0C\u5199\u5B9E\u7535\u5F71\u5149\u5F71"],
+  ["\u4FE1\u88AB\u98CE\u5439\u5F00", "\u98CE\u628A\u4FE1\u7EB8\u5439\u5F00\uFF0C\u5B57\u8FF9\u5728\u6696\u5149\u91CC\u8F7B\u8F7B\u6643\u52A8\u3002\u5973\u5B69\u4F4E\u5934\u8BFB\u4FE1\uFF0C\u773C\u7736\u5FAE\u7EA2\u3002", "\u7279\u5199\uFF0C\u624B\u4E2D\u7684\u4FE1\u7EB8\u4E0E\u96E8\u6EF4\uFF0C\u6696\u5149\u7167\u4EAE\u7EB8\u9762\uFF0C\u80CC\u666F\u5316\u4E3A\u67D4\u7126\u7684\u5217\u8F66\u706F\u5149\uFF0C\u7EC6\u8282\u4E30\u5BCC"],
+  ["\u5E76\u80A9\u79BB\u5F00", "\u4E24\u4EBA\u6CA1\u6709\u8BF4\u8BDD\uFF0C\u6491\u540C\u4E00\u628A\u4F1E\u8D70\u5411\u7AD9\u53F0\u51FA\u53E3\uFF0C\u5217\u8F66\u5728\u8EAB\u540E\u7F13\u6162\u79BB\u5F00\u3002", "\u80CC\u5F71\u8FDC\u666F\uFF0C\u96E8\u591C\u7AD9\u53F0\uFF0C\u4E24\u4EBA\u5171\u4F1E\u79BB\u5F00\uFF0C\u5217\u8F66\u5C3E\u706F\u62C9\u51FA\u5FAE\u5F31\u5149\u8F68\uFF0C\u7559\u767D\u4E0E\u53D9\u4E8B\u611F"],
+  ["\u65B0\u7684\u6E05\u6668", "\u6E05\u6668\u7684\u7A97\u8FB9\uFF0C\u4FE1\u88AB\u653E\u8FDB\u4E66\u91CC\uFF0C\u7A97\u5916\u7684\u57CE\u5E02\u91CD\u65B0\u660E\u4EAE\u8D77\u6765\u3002", "\u5B89\u9759\u5BA4\u5185\uFF0C\u7A97\u8FB9\u4E66\u684C\u4E0E\u644A\u5F00\u7684\u4E66\uFF0C\u6E05\u6668\u81EA\u7136\u5149\uFF0C\u6E29\u67D4\u514B\u5236\u7684\u6536\u675F\u955C\u5934"]
 ];
 function id(prefix = "batch") {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -1281,7 +1268,7 @@ function makeScene(index, seed = index) {
     prompt,
     videoPrompt: "",
     videoDurationSeconds: DEFAULT_VIDEO_DURATION_SECONDS,
-    keywords: index % 2 ? ["雨夜", "人物", "情绪"] : ["叙事", "电影感", "光影"],
+    keywords: index % 2 ? ["\u96E8\u591C", "\u4EBA\u7269", "\u60C5\u7EEA"] : ["\u53D9\u4E8B", "\u7535\u5F71\u611F", "\u5149\u5F71"],
     referenceSeeds: [seed, seed + 1, seed + 2, seed + 3],
     previewSeed: seed + 4,
     status: "READY",
@@ -1326,7 +1313,7 @@ function tracePlanContentKey(plan) {
 }
 function applyTracePlan(project, plan) {
   const next = cloneProjectData(project);
-  if (plan.sourceText !== next.sourceText || plan.sourceVersion !== sourceDocument(next.sourceText).version) throw new Error("原文已修改，草案不会覆盖当前项目");
+  if (plan.sourceText !== next.sourceText || plan.sourceVersion !== sourceDocument(next.sourceText).version) throw new Error("\u539F\u6587\u5DF2\u4FEE\u6539\uFF0C\u8349\u6848\u4E0D\u4F1A\u8986\u76D6\u5F53\u524D\u9879\u76EE");
   assertSrtPlan(next.sourceText, plan, next);
   const changed = tracePlanContentKey(next.plan) !== tracePlanContentKey(plan);
   if (changed) {
@@ -1352,26 +1339,26 @@ function applyTracePlan(project, plan) {
     ...previous.get(shot.id) || {},
     id: shot.id,
     order: i + 1,
-    title: `分镜${i + 1}：${field(shot.script, "场景名称") || "未命名场景"}`,
+    title: `\u5206\u955C${i + 1}\uFF1A${field(shot.script, "\u573A\u666F\u540D\u79F0") || "\u672A\u547D\u540D\u573A\u666F"}`,
     script: shot.script,
     sourceRefs: [...shot.sourceRefs],
     review: shot.review,
     ...plan.sourceMode === "srt" ? { startMs: shot.startMs, endMs: shot.endMs, durationMs: shot.durationMs, subtitleRefs: [...shot.subtitleRefs], kind: shot.kind, speechRanges: shot.speechRanges, silenceRanges: shot.silenceRanges, fallbackReason: shot.fallbackReason, fallbackStage: shot.fallbackStage, diagnosticIds: [...shot.diagnosticIds || []] } : {},
     videoDurationSeconds: plan.sourceMode === "srt" ? generationSeconds(shot.durationMs) : previous.get(shot.id)?.videoDurationSeconds ?? normalizeVideoDurationSeconds(next.defaultVideoDurationSeconds),
     prompt: previous.get(shot.id)?.prompt || "",
-    keywords: (field(shot.script, "出场角色") || "").split(/[、，,]/).filter(Boolean)
+    keywords: (field(shot.script, "\u51FA\u573A\u89D2\u8272") || "").split(/[、，,]/).filter(Boolean)
   }));
   next.stage = 3;
   next.maxStage = Math.max(3, next.maxStage || 1);
   next.updatedAt = now();
   return next;
 }
-function createProject({ title = "未命名项目", sourceText = "", instruction = "", imageStyleId = "anime-illustration", imageLayoutMode = DEFAULT_IMAGE_LAYOUT_MODE, sourceMode = "text", srtText = "" } = {}) {
+function createProject({ title = "\u672A\u547D\u540D\u9879\u76EE", sourceText = "", instruction = "", imageStyleId = "anime-illustration", imageLayoutMode = DEFAULT_IMAGE_LAYOUT_MODE, sourceMode = "text", srtText = "" } = {}) {
   const timestamp2 = now();
   return {
     id: id("project"),
     version: BATCH_IMAGE_STORAGE_VERSION,
-    title: String(title).trim() || "未命名项目",
+    title: String(title).trim() || "\u672A\u547D\u540D\u9879\u76EE",
     sourceText: String(sourceText),
     sourceMode: normalizeSourceMode(sourceMode),
     srtText: String(srtText),
@@ -1401,7 +1388,7 @@ function applyScriptToProject(project, scriptOutput) {
   const next = cloneProjectData(project);
   const output = String(scriptOutput || "").trim();
   const matches = [...output.matchAll(/(?:^|\n)场次\s*(\d+)\s*[：:]\s*([^\n]+)\n?([\s\S]*?)(?=(?:\n\s*场次\s*\d+\s*[：:])|$)/g)];
-  const parts = matches.length ? matches : [[null, "1", "未命名场次", output]];
+  const parts = matches.length ? matches : [[null, "1", "\u672A\u547D\u540D\u573A\u6B21", output]];
   next.scriptOutput = output;
   next.eventSources = output.split(/(?:^|\n)事件\s*\d+\s*[：:]/).slice(1).map((body, i) => ({ id: `event-${i + 1}`, sourceRefs: references(body) }));
   next.storyboardOutput = "";
@@ -1413,10 +1400,10 @@ function applyScriptToProject(project, scriptOutput) {
   next.status = "DRAFT";
   next.scenes = parts.map((match, index) => {
     const scene = makeScene(index + 1, index + 1);
-    scene.title = `场次${index + 1}：${String(match[2] || "未命名场次").trim()}`;
-    scene.script = String(match[3] || "").trim() || "事件1：请补充此场次的具体事件。";
+    scene.title = `\u573A\u6B21${index + 1}\uFF1A${String(match[2] || "\u672A\u547D\u540D\u573A\u6B21").trim()}`;
+    scene.script = String(match[3] || "").trim() || "\u4E8B\u4EF61\uFF1A\u8BF7\u8865\u5145\u6B64\u573A\u6B21\u7684\u5177\u4F53\u4E8B\u4EF6\u3002";
     scene.prompt = "";
-    scene.keywords = ["待分镜", "剧本"];
+    scene.keywords = ["\u5F85\u5206\u955C", "\u5267\u672C"];
     scene.status = "READY";
     return scene;
   });
@@ -1424,12 +1411,12 @@ function applyScriptToProject(project, scriptOutput) {
   return next;
 }
 function normalizeProductionShotOutput(value) {
-  return String(value || "").replace(/\r\n?/g, "\n").replace(/(^|\n)\s*镜头\s*(\d+)\s*[：:]?\s*(?=镜头文案\s*[：:])/g, "$1镜头$2\n").replace(/\n{3,}/g, "\n\n").trim();
+  return String(value || "").replace(/\r\n?/g, "\n").replace(/(^|\n)\s*镜头\s*(\d+)\s*[：:]?\s*(?=镜头文案\s*[：:])/g, "$1\u955C\u5934$2\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 function isFourPanelImagePrompt(value) {
   const prompt = String(value || "").replace(/\s+/g, " ").trim();
-  if (!prompt.includes("物理空间位置") || !prompt.includes("分镜图片布局")) return false;
-  const labels = ["左上图片", "右上图片", "左下图片", "右下图片"];
+  if (!prompt.includes("\u7269\u7406\u7A7A\u95F4\u4F4D\u7F6E") || !prompt.includes("\u5206\u955C\u56FE\u7247\u5E03\u5C40")) return false;
+  const labels = ["\u5DE6\u4E0A\u56FE\u7247", "\u53F3\u4E0A\u56FE\u7247", "\u5DE6\u4E0B\u56FE\u7247", "\u53F3\u4E0B\u56FE\u7247"];
   let cursor = -1;
   return labels.every((label2) => {
     const next = prompt.indexOf(label2, cursor + 1);
@@ -1466,8 +1453,8 @@ function syncProductionShotPrompts(project) {
   const next = cloneProjectData(project);
   if (next.plan) {
     const blocks = validateProductionIds(next.shotOutput, next.plan.shots);
-    const prompts2 = new Map(blocks.map((b) => [field(b.body, "镜头ID"), field(b.body, "图片提示词")]).filter(([, prompt]) => imagePromptMatchesLayout(prompt, next.imageLayoutMode)));
-    const videoPrompts2 = new Map(blocks.map((b) => [field(b.body, "镜头ID"), field(b.body, "视频提示词")]).filter(([, prompt]) => Boolean(prompt)));
+    const prompts2 = new Map(blocks.map((b) => [field(b.body, "\u955C\u5934ID"), field(b.body, "\u56FE\u7247\u63D0\u793A\u8BCD")]).filter(([, prompt]) => imagePromptMatchesLayout(prompt, next.imageLayoutMode)));
+    const videoPrompts2 = new Map(blocks.map((b) => [field(b.body, "\u955C\u5934ID"), field(b.body, "\u89C6\u9891\u63D0\u793A\u8BCD")]).filter(([, prompt]) => Boolean(prompt)));
     next.scenes = next.scenes.map((scene) => ({ ...scene, prompt: prompts2.get(scene.id) || scene.prompt, videoPrompt: videoPrompts2.get(scene.id) || scene.videoPrompt || "" }));
     if (prompts2.size) next.productionImageLayoutMode = normalizeImageLayoutMode(next.imageLayoutMode);
     return { project: next, syncedSceneIds: next.scenes.filter((s) => prompts2.has(s.id)).map((s) => s.id) };
@@ -1491,9 +1478,9 @@ function applyProductionAssetsToProject(project, assets) {
   if (next.plan) {
     const source = sourceDocument(next.sourceText);
     assertSrtPlan(next.sourceText, next.plan, next);
-    if (next.plan.sourceText !== source.text || next.plan.sourceVersion !== source.version) throw new Error("来源已变更，请重新规划");
+    if (next.plan.sourceText !== source.text || next.plan.sourceVersion !== source.version) throw new Error("\u6765\u6E90\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u65B0\u89C4\u5212");
     assertCoverage(source, next.plan.shots);
-    if (assets.planVersion && assets.planVersion !== next.plan.version) throw new Error("规划版本已改变，旧结果不能覆盖当前项目");
+    if (assets.planVersion && assets.planVersion !== next.plan.version) throw new Error("\u89C4\u5212\u7248\u672C\u5DF2\u6539\u53D8\uFF0C\u65E7\u7ED3\u679C\u4E0D\u80FD\u8986\u76D6\u5F53\u524D\u9879\u76EE");
     validateProductionIds(assets.shots, next.plan.shots);
   }
   next.stage = 4;
@@ -1514,8 +1501,8 @@ function composeSceneTargetPrompt(scene = {}, imagePrompt, { visualOnly = false 
   const screenplay = [scene.title, script].filter(Boolean).join("\n");
   const visualPrompt = String(imagePrompt || scene.prompt || scene.script || scene.title || "").trim();
   return [
-    screenplay ? `分镜文案：${screenplay}` : "",
-    visualPrompt ? `图片提示词：${visualPrompt}` : ""
+    screenplay ? `\u5206\u955C\u6587\u6848\uFF1A${screenplay}` : "",
+    visualPrompt ? `\u56FE\u7247\u63D0\u793A\u8BCD\uFF1A${visualPrompt}` : ""
   ].filter(Boolean).join("\n\n");
 }
 
@@ -1557,7 +1544,7 @@ function composeReplicaSpeechPrompt(project, scenes, timing) {
     return { paragraph: [shot + (scenes.length > 1 ? body.replace(/\bPicture [12]\b/g, "the keyframe") : body), ...split].join(" "), sound: sound.slice("overall_soundscape: ".length) };
   });
   const tail = preserveSpeed && endGuideFrame < timing.modelFrames - 1 ? " Reach the final composition by " + (endGuideFrame / H3_FPS).toFixed(2) + " seconds. From " + targetSeconds.toFixed(2) + " seconds to the end, hold the settled shot with only the established ambience and closed, resting mouths." : "";
-  const alignment = "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot " + scenes.length + ") aligns with the " + duration.toFixed(2) + "-second mark of the target video.";
+  const alignment = "How the reference pictures align with the target video \u2014 Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot " + scenes.length + ") aligns with the " + duration.toFixed(2) + "-second mark of the target video.";
   return [
     alignment,
     "integrated_multimodal_description: " + sections.map((section) => section.paragraph).join(" ") + tail,
@@ -1571,170 +1558,179 @@ var VIDEO_PRODUCTION_SUFFIX = ".aiperfect-batch.json";
 var MAX_VIDEO_PRODUCTION_BYTES = 8 * 1024 * 1024;
 var FORMAT = "aiperfect.batch-image";
 var STYLE = "cinematic-realism";
-var PANELS = [["topLeft", "左上图片"], ["topRight", "右上图片"], ["bottomLeft", "左下图片"], ["bottomRight", "右下图片"]];
+var PANELS = [["topLeft", "\u5DE6\u4E0A\u56FE\u7247"], ["topRight", "\u53F3\u4E0A\u56FE\u7247"], ["bottomLeft", "\u5DE6\u4E0B\u56FE\u7247"], ["bottomRight", "\u53F3\u4E0B\u56FE\u7247"]];
 var dialogueSources = ["external-srt", "embedded-subtitles", "burned-in-subtitles", "local-transcript", "unavailable"];
 function invalid(field2, reason) {
-  throw new Error(`${field2}：${reason}`);
+  throw new Error(`${field2}\uFF1A${reason}`);
 }
 function object(value, label2) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) invalid(label2, "必须为对象");
+  if (!value || typeof value !== "object" || Array.isArray(value)) invalid(label2, "\u5FC5\u987B\u4E3A\u5BF9\u8C61");
   return value;
 }
 function list(value, label2, min = 0) {
-  if (!Array.isArray(value) || value.length < min) invalid(label2, min ? "至少需要一项" : "必须为数组");
+  if (!Array.isArray(value) || value.length < min) invalid(label2, min ? "\u81F3\u5C11\u9700\u8981\u4E00\u9879" : "\u5FC5\u987B\u4E3A\u6570\u7EC4");
   return value;
 }
 function line(value, label2, max = 4e3) {
   if (typeof value !== "string" || !value.trim() || value.length > max || /[\x00-\x1f\u0085\u2028\u2029]/u.test(value)) {
-    invalid(label2, `请输入 1–${max} 字的单行文本`);
+    invalid(label2, `\u8BF7\u8F93\u5165 1\u2013${max} \u5B57\u7684\u5355\u884C\u6587\u672C`);
   }
   return value.trim();
 }
 function number(value, label2, min, max = Number.MAX_SAFE_INTEGER) {
-  if (!Number.isSafeInteger(value) || value < min || value > max) invalid(label2, "整数超出允许范围");
+  if (!Number.isSafeInteger(value) || value < min || value > max) invalid(label2, "\u6574\u6570\u8D85\u51FA\u5141\u8BB8\u8303\u56F4");
   return value;
 }
 function entities(value, label2, min = 0) {
   const byId = /* @__PURE__ */ new Map();
   const names = /* @__PURE__ */ new Set();
   list(value, label2, min).forEach((entry, i) => {
-    const field2 = `${label2}第 ${i + 1} 项`;
+    const field2 = `${label2}\u7B2C ${i + 1} \u9879`;
     const item = object(entry, field2);
     const id2 = line(item.id, `${field2} ID`, 64);
-    const name = line(item.name, `${field2}名称`, 80);
-    if (!/^[a-zA-Z0-9_-]+$/.test(id2) || byId.has(id2)) invalid(field2, "ID 无效或重复");
-    if (/[、，,\[\]]/u.test(name) || name === "无" || names.has(name.toLowerCase())) invalid(field2, "名称无效或重复");
+    const name = line(item.name, `${field2}\u540D\u79F0`, 80);
+    if (!/^[a-zA-Z0-9_-]+$/.test(id2) || byId.has(id2)) invalid(field2, "ID \u65E0\u6548\u6216\u91CD\u590D");
+    if (/[、，,\[\]]/u.test(name) || name === "\u65E0" || names.has(name.toLowerCase())) invalid(field2, "\u540D\u79F0\u65E0\u6548\u6216\u91CD\u590D");
     names.add(name.toLowerCase());
-    const description = line(item.description, `${field2}设定`, 1200);
-    if (description.includes("[名称]")) invalid(field2, "设定中不能包含资料分隔标记 [名称]");
+    const description = line(item.description, `${field2}\u8BBE\u5B9A`, 1200);
+    if (description.includes("[\u540D\u79F0]")) invalid(field2, "\u8BBE\u5B9A\u4E2D\u4E0D\u80FD\u5305\u542B\u8D44\u6599\u5206\u9694\u6807\u8BB0 [\u540D\u79F0]");
     byId.set(id2, { name, description });
   });
   return byId;
 }
 function decodeVideoProductionFile(bytes) {
-  if (!bytes.length || bytes.length > MAX_VIDEO_PRODUCTION_BYTES) invalid("制作文件", "文件须大于 0 且不超过 8 MiB");
+  if (!bytes.length || bytes.length > MAX_VIDEO_PRODUCTION_BYTES) invalid("\u5236\u4F5C\u6587\u4EF6", "\u6587\u4EF6\u987B\u5927\u4E8E 0 \u4E14\u4E0D\u8D85\u8FC7 8 MiB");
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
-    invalid("制作文件", "请选择有效的 UTF-8 JSON 文件");
+    invalid("\u5236\u4F5C\u6587\u4EF6", "\u8BF7\u9009\u62E9\u6709\u6548\u7684 UTF-8 JSON \u6587\u4EF6");
   }
 }
 function readDelivery(value) {
-  const input = object(value, "制作文件");
-  if (input.format !== FORMAT || ![1, 2, 3, 4].includes(input.version)) invalid("制作文件", "无法识别的格式或版本，仅支持 AI Perfect 制作文件 v1 至 v4");
+  const input = object(value, "\u5236\u4F5C\u6587\u4EF6");
+  if (input.format !== FORMAT || ![1, 2, 3, 4].includes(input.version)) invalid("\u5236\u4F5C\u6587\u4EF6", "\u65E0\u6CD5\u8BC6\u522B\u7684\u683C\u5F0F\u6216\u7248\u672C\uFF0C\u4EC5\u652F\u6301 AI Perfect \u5236\u4F5C\u6587\u4EF6 v1 \u81F3 v4");
   const version = input.version;
   const hasDialogueTimeline = version >= 3;
   const v4 = version === 4;
   const useSourceAudio = input.audioMode === "source";
   const useDubbedAudio = input.audioMode === "dubbed";
   const useExternalAudio = useSourceAudio || useDubbedAudio;
-  if (input.audioMode !== void 0 && (!v4 || !useExternalAudio)) invalid("音轨模式", "仅 v4 支持 source 或 dubbed 模式。");
-  const targetLanguage = input.targetLanguage !== void 0 ? line(input.targetLanguage, "目标语种", 32) : "";
-  if (targetLanguage && !/^[a-zA-Z][a-zA-Z -]*$/.test(targetLanguage)) invalid("目标语种", "请填写英文语种名，例如 English。");
+  if (input.audioMode !== void 0 && (!v4 || !useExternalAudio)) invalid("\u97F3\u8F68\u6A21\u5F0F", "\u4EC5 v4 \u652F\u6301 source \u6216 dubbed \u6A21\u5F0F\u3002");
+  const targetLanguage = input.targetLanguage !== void 0 ? line(input.targetLanguage, "\u76EE\u6807\u8BED\u79CD", 32) : "";
+  if (targetLanguage && !/^[a-zA-Z][a-zA-Z -]*$/.test(targetLanguage)) invalid("\u76EE\u6807\u8BED\u79CD", "\u8BF7\u586B\u5199\u82F1\u6587\u8BED\u79CD\u540D\uFF0C\u4F8B\u5982 English\u3002");
+  if (useDubbedAudio && !targetLanguage) {
+    invalid("\u76EE\u6807\u8BED\u79CD", '\u914D\u97F3\u6A21\u5F0F\uFF08audioMode: "dubbed"\uFF09\u5FC5\u987B\u586B\u5199 targetLanguage\uFF0C\u4F8B\u5982 English \u6216 Chinese\u3002');
+  }
   const videoPromptFormat = input.videoPromptFormat;
   if (videoPromptFormat !== void 0 && (version === 1 || videoPromptFormat !== REPLICA_H3_FORMAT)) {
-    invalid("制作文件", "视频提示词格式仅支持四宫格制作文件的 h3-fl2va。");
+    invalid("\u5236\u4F5C\u6587\u4EF6", "\u89C6\u9891\u63D0\u793A\u8BCD\u683C\u5F0F\u4EC5\u652F\u6301\u56DB\u5BAB\u683C\u5236\u4F5C\u6587\u4EF6\u7684 h3-fl2va\u3002");
   }
   const videoTiming = input.videoTiming;
   if (videoTiming !== void 0 && (videoTiming !== REPLICA_SOURCE_TIMING || videoPromptFormat !== REPLICA_H3_FORMAT)) {
-    invalid("制作文件", "按原片时长交付仅支持 H3 四宫格制作文件。");
+    invalid("\u5236\u4F5C\u6587\u4EF6", "\u6309\u539F\u7247\u65F6\u957F\u4EA4\u4ED8\u4EC5\u652F\u6301 H3 \u56DB\u5BAB\u683C\u5236\u4F5C\u6587\u4EF6\u3002");
   }
-  if (hasDialogueTimeline && videoTiming !== REPLICA_SOURCE_TIMING) invalid("制作文件", "v3 和 v4 需要按原片时间生成的 H3 四宫格。");
+  if (hasDialogueTimeline && videoTiming !== REPLICA_SOURCE_TIMING) invalid("\u5236\u4F5C\u6587\u4EF6", "v3 \u548C v4 \u9700\u8981\u6309\u539F\u7247\u65F6\u95F4\u751F\u6210\u7684 H3 \u56DB\u5BAB\u683C\u3002");
   const layout = version >= 2 ? "four-panel" : "single-image";
-  const title = line(input.title, "项目标题", 80);
-  const source = object(input.source, "视频来源");
+  const title = line(input.title, "\u9879\u76EE\u6807\u9898", 80);
+  const source = object(input.source, "\u89C6\u9891\u6765\u6E90");
   const sha256 = source.sha256;
   if ((useSourceAudio || sha256 !== void 0) && (!useSourceAudio || typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256))) {
-    invalid("视频来源", "原片 SHA-256 无效。");
+    invalid("\u89C6\u9891\u6765\u6E90", "\u539F\u7247 SHA-256 \u65E0\u6548\u3002");
   }
-  const durationMs = number(source.durationMs, "原片时长", 1);
-  const startMs = number(source.startMs, "分析起点", 0, durationMs - 1);
-  const endMs = number(source.endMs, "分析终点", startMs + 1, durationMs);
-  const width = number(source.width, "原片宽度", 1);
-  const height = number(source.height, "原片高度", 1);
-  if (!dialogueSources.includes(source.dialogueSource)) invalid("台词来源", "请选择一种受支持的字幕来源或标注未提取");
-  const characters = entities(input.characters, "人物");
-  const locations = entities(input.locations, "场景", 1);
-  const props = version >= 2 ? entities(input.props, "道具") : null;
+  const durationMs = number(source.durationMs, "\u539F\u7247\u65F6\u957F", 1);
+  const startMs = number(source.startMs, "\u5206\u6790\u8D77\u70B9", 0, durationMs - 1);
+  const endMs = number(source.endMs, "\u5206\u6790\u7EC8\u70B9", startMs + 1, durationMs);
+  const width = number(source.width, "\u539F\u7247\u5BBD\u5EA6", 1);
+  const height = number(source.height, "\u539F\u7247\u9AD8\u5EA6", 1);
+  if (!dialogueSources.includes(source.dialogueSource)) invalid("\u53F0\u8BCD\u6765\u6E90", "\u8BF7\u9009\u62E9\u4E00\u79CD\u53D7\u652F\u6301\u7684\u5B57\u5E55\u6765\u6E90\u6216\u6807\u6CE8\u672A\u63D0\u53D6");
+  if (useDubbedAudio && source.dialogueSource === "unavailable") {
+    invalid("\u53F0\u8BCD\u6765\u6E90", "\u914D\u97F3\u6A21\u5F0F\u5FC5\u987B\u57FA\u4E8E\u53EF\u6838\u9A8C\u7684\u53F0\u8BCD\u6765\u6E90\uFF08external-srt\u3001embedded-subtitles\u3001burned-in-subtitles \u6216 local-transcript\uFF09\uFF0C\u4E0D\u80FD\u586B unavailable\u3002");
+  }
+  const characters = entities(input.characters, "\u4EBA\u7269");
+  const locations = entities(input.locations, "\u573A\u666F", 1);
+  const props = version >= 2 ? entities(input.props, "\u9053\u5177") : null;
   const speakers = hasDialogueTimeline ? input.characters.filter((person) => person.voice !== void 0).map((person) => {
-    const voice = line(person.voice, "人物 " + person.id + " 声音描述", 250);
-    if (/[<>]|\[Shot|\(S\d/iu.test(voice)) invalid("声音描述", "不能包含提示词控制标记。");
+    const voice = line(person.voice, "\u4EBA\u7269 " + person.id + " \u58F0\u97F3\u63CF\u8FF0", 250);
+    if (/[<>]|\[Shot|\(S\d/iu.test(voice)) invalid("\u58F0\u97F3\u63CF\u8FF0", "\u4E0D\u80FD\u5305\u542B\u63D0\u793A\u8BCD\u63A7\u5236\u6807\u8BB0\u3002");
     return { id: person.id, name: characters.get(person.id).name, voice };
   }) : [];
   const speakerIds = new Set(speakers.map((speaker) => speaker.id));
   const shots = [];
-  const acts = list(input.acts, "场次", 1).map((value2, i) => {
-    const entry = object(value2, `场次 ${i + 1}`);
-    const act = { title: line(entry.title, `场次 ${i + 1} 标题`, 80), shots: [] };
-    for (const value3 of list(entry.shots, `场次 ${i + 1} 的分镜`, 1)) {
+  const acts = list(input.acts, "\u573A\u6B21", 1).map((value2, i) => {
+    const entry = object(value2, `\u573A\u6B21 ${i + 1}`);
+    const act = { title: line(entry.title, `\u573A\u6B21 ${i + 1} \u6807\u9898`, 80), shots: [] };
+    for (const value3 of list(entry.shots, `\u573A\u6B21 ${i + 1} \u7684\u5206\u955C`, 1)) {
       const order = shots.length + 1;
-      const label2 = `分镜 ${order}`;
+      const label2 = `\u5206\u955C ${order}`;
       const entry2 = object(value3, label2);
-      if (entry2.order !== order) invalid(label2, "编号须从 1 连续递增");
+      if (entry2.order !== order) invalid(label2, "\u7F16\u53F7\u987B\u4ECE 1 \u8FDE\u7EED\u9012\u589E");
       const begin = shots.at(-1)?.endMs ?? startMs;
-      if (entry2.startMs !== begin) invalid(label2, "起点须紧接上一个分镜或分析起点");
-      const end = number(entry2.endMs, `${label2} 终点`, begin + 1, endMs);
-      if (useExternalAudio && end - begin < 5e3) invalid(label2, "连续长镜至少 5 秒，请先与相邻动作重新规划成一镜。");
+      if (entry2.startMs !== begin) invalid(label2, "\u8D77\u70B9\u987B\u7D27\u63A5\u4E0A\u4E00\u4E2A\u5206\u955C\u6216\u5206\u6790\u8D77\u70B9");
+      const end = number(entry2.endMs, `${label2} \u7EC8\u70B9`, begin + 1, endMs);
+      if (useExternalAudio && end - begin < 5e3) invalid(label2, "\u8FDE\u7EED\u957F\u955C\u81F3\u5C11 5 \u79D2\uFF0C\u8BF7\u5148\u4E0E\u76F8\u90BB\u52A8\u4F5C\u91CD\u65B0\u89C4\u5212\u6210\u4E00\u955C\u3002");
       if (entry2.frameGuides !== void 0 && (!useExternalAudio || entry2.frameGuides !== "endpoints")) {
-        invalid(label2, "固定机位的首尾帧约束仅支持连续长镜。");
+        invalid(label2, "\u56FA\u5B9A\u673A\u4F4D\u7684\u9996\u5C3E\u5E27\u7EA6\u675F\u4EC5\u652F\u6301\u8FDE\u7EED\u957F\u955C\u3002");
       }
       const location = locations.get(entry2.locationId);
-      if (!location) invalid(label2, "场景引用不存在");
-      const cast = list(entry2.characterIds, `${label2} 出场人物`).map((id2) => characters.get(id2)?.name);
-      if (cast.includes(void 0) || new Set(cast).size !== cast.length) invalid(label2, "出场人物引用无效或重复");
+      if (!location) invalid(label2, "\u573A\u666F\u5F15\u7528\u4E0D\u5B58\u5728");
+      const cast = list(entry2.characterIds, `${label2} \u51FA\u573A\u4EBA\u7269`).map((id2) => characters.get(id2)?.name);
+      if (cast.includes(void 0) || new Set(cast).size !== cast.length) invalid(label2, "\u51FA\u573A\u4EBA\u7269\u5F15\u7528\u65E0\u6548\u6216\u91CD\u590D");
       const records = [];
-      const dialogue = list(entry2.dialogue, `${label2} 台词`).map((value4, i2) => {
-        const field2 = `${label2} 第 ${i2 + 1} 条台词`;
+      const dialogue = list(entry2.dialogue, `${label2} \u53F0\u8BCD`).map((value4, i2) => {
+        const field2 = `${label2} \u7B2C ${i2 + 1} \u6761\u53F0\u8BCD`;
         const item = object(value4, field2);
-        const speaker = item.speakerId === null ? "说话人未确认" : characters.get(item.speakerId)?.name;
-        if (!speaker) invalid(field2, "说话人引用不存在；不确定时填写 null");
+        const speaker = item.speakerId === null ? "\u8BF4\u8BDD\u4EBA\u672A\u786E\u8BA4" : characters.get(item.speakerId)?.name;
+        if (!speaker) invalid(field2, "\u8BF4\u8BDD\u4EBA\u5F15\u7528\u4E0D\u5B58\u5728\uFF1B\u4E0D\u786E\u5B9A\u65F6\u586B\u5199 null");
         const text = line(item.text, field2, 1e3);
         if (hasDialogueTimeline) {
-          const id2 = line(item.id, field2 + "标识", 64);
-          const language = line(item.language, field2 + "语种", 32);
-          if (!/^[\w-]+$/.test(id2) || !/^[a-zA-Z][a-zA-Z -]*$/.test(language) || /[<>]|\[Shot|\(S\d/iu.test(text) || !speakerIds.has(item.speakerId)) invalid(field2, "台词标识、语种、说话人或文本无效。");
-          const lineStart = number(item.startMs, field2 + "起点", begin, end - 1);
-          const lineEnd = number(item.endMs, field2 + "终点", lineStart + 1, end);
+          const id2 = line(item.id, field2 + "\u6807\u8BC6", 64);
+          const language = line(item.language, field2 + "\u8BED\u79CD", 32);
+          if (!/^[\w-]+$/.test(id2) || !/^[a-zA-Z][a-zA-Z -]*$/.test(language) || /[<>]|\[Shot|\(S\d/iu.test(text) || !speakerIds.has(item.speakerId)) invalid(field2, "\u53F0\u8BCD\u6807\u8BC6\u3001\u8BED\u79CD\u3001\u8BF4\u8BDD\u4EBA\u6216\u6587\u672C\u65E0\u6548\u3002");
+          const lineStart = number(item.startMs, field2 + "\u8D77\u70B9", begin, end - 1);
+          const lineEnd = number(item.endMs, field2 + "\u7EC8\u70B9", lineStart + 1, end);
           const delivery = item.delivery;
-          if (!["on-screen", "off-screen", "narration"].includes(delivery) || delivery === "on-screen" && !entry2.characterIds.includes(item.speakerId)) invalid(field2, "发声方式与出场人物不一致。");
-          if (lineStart < (records.at(-1)?.endMs ?? begin)) invalid(field2, "交叠发声需人工拆解确认。");
-          if (records.some((record) => record.id === id2)) invalid(field2, "同一镜内台词标识重复。");
+          if (!["on-screen", "off-screen", "narration"].includes(delivery) || delivery === "on-screen" && !entry2.characterIds.includes(item.speakerId)) invalid(field2, "\u53D1\u58F0\u65B9\u5F0F\u4E0E\u51FA\u573A\u4EBA\u7269\u4E0D\u4E00\u81F4\u3002");
+          if (lineStart < (records.at(-1)?.endMs ?? begin)) invalid(field2, "\u4EA4\u53E0\u53D1\u58F0\u9700\u4EBA\u5DE5\u62C6\u89E3\u786E\u8BA4\u3002");
+          if (records.some((record) => record.id === id2)) invalid(field2, "\u540C\u4E00\u955C\u5185\u53F0\u8BCD\u6807\u8BC6\u91CD\u590D\u3002");
           records.push({ id: id2, speakerId: item.speakerId, language, text, startMs: lineStart, endMs: lineEnd, delivery });
         }
-        return `${speaker}：${text}`;
+        return `${speaker}\uFF1A${text}`;
       });
       const status = entry2.dialogueStatus;
-      if (!["captured", "none", "unavailable"].includes(status) || status === "captured" !== Boolean(dialogue.length) || source.dialogueSource === "unavailable" && status === "captured") invalid(label2, "台词状态与内容或字幕来源不一致");
-      if (hasDialogueTimeline && entry2.audioReviewed !== (status !== "unavailable")) invalid(label2, "对白齐全或确认无对白时需要复核原声音轨。");
-      const dialogueNote = hasDialogueTimeline && entry2.dialogueNote !== void 0 ? line(entry2.dialogueNote, label2 + "原声备注", 1e3) : "";
-      const framing = line(entry2.framing, `${label2} 景别与机位`, 160);
-      const position = line(entry2.position, `${label2} 画面站位`, 500);
+      if (!["captured", "none", "unavailable"].includes(status) || status === "captured" !== Boolean(dialogue.length) || source.dialogueSource === "unavailable" && status === "captured") invalid(label2, "\u53F0\u8BCD\u72B6\u6001\u4E0E\u5185\u5BB9\u6216\u5B57\u5E55\u6765\u6E90\u4E0D\u4E00\u81F4");
+      if (hasDialogueTimeline && entry2.audioReviewed !== (status !== "unavailable")) invalid(label2, "\u5BF9\u767D\u9F50\u5168\u6216\u786E\u8BA4\u65E0\u5BF9\u767D\u65F6\u9700\u8981\u590D\u6838\u539F\u58F0\u97F3\u8F68\u3002");
+      if (useDubbedAudio && status === "unavailable") {
+        invalid(label2, '\u914D\u97F3\u6A21\u5F0F\u4E0B\u5206\u955C\u4E0D\u80FD\u4FDD\u7559 dialogueStatus: "unavailable"\uFF1B\u6709\u5BF9\u767D\u8BF7\u5199\u5165\u76EE\u6807\u8BED\u79CD dialogue[] \u5E76\u6807 captured\uFF0C\u786E\u65E0\u5BF9\u767D\u7684\u7EAF\u753B\u9762\u955C\u8BF7\u6807 none\u3002');
+      }
+      const dialogueNote = hasDialogueTimeline && entry2.dialogueNote !== void 0 ? line(entry2.dialogueNote, label2 + "\u539F\u58F0\u5907\u6CE8", 1e3) : "";
+      const framing = line(entry2.framing, `${label2} \u666F\u522B\u4E0E\u673A\u4F4D`, 160);
+      const position = line(entry2.position, `${label2} \u753B\u9762\u7AD9\u4F4D`, 500);
       let imagePrompt;
       let lighting;
       if (version >= 2) {
-        lighting = line(entry2.lighting, `${label2} 光照与环境状态`, 400);
-        const uses = list(entry2.props, `${label2} 可见道具`);
+        lighting = line(entry2.lighting, `${label2} \u5149\u7167\u4E0E\u73AF\u5883\u72B6\u6001`, 400);
+        const uses = list(entry2.props, `${label2} \u53EF\u89C1\u9053\u5177`);
         const usedIds = /* @__PURE__ */ new Set();
         const objects = uses.map((use) => {
-          const item = object(use, `${label2} 道具`);
+          const item = object(use, `${label2} \u9053\u5177`);
           const prop = props.get(item.id);
-          if (!prop || usedIds.has(item.id)) invalid(label2, "道具引用无效或重复");
+          if (!prop || usedIds.has(item.id)) invalid(label2, "\u9053\u5177\u5F15\u7528\u65E0\u6548\u6216\u91CD\u590D");
           usedIds.add(item.id);
-          return `${prop.name}（固定设定：${prop.description}｜本镜状态：${line(item.state, `${label2} 道具状态`, 250)}）`;
+          return `${prop.name}\uFF08\u56FA\u5B9A\u8BBE\u5B9A\uFF1A${prop.description}\uFF5C\u672C\u955C\u72B6\u6001\uFF1A${line(item.state, `${label2} \u9053\u5177\u72B6\u6001`, 250)}\uFF09`;
         });
-        const panels = object(entry2.panels, `${label2} 四宫格`);
-        const layoutText = PANELS.map(([key, name]) => `${name}：${line(panels[key], `${label2} ${name}`, 500)}`).join("；");
-        const castDesign = entry2.characterIds.map((id2) => characters.get(id2)).map((person) => `${person.name}（${person.description}）`).join("、");
+        const panels = object(entry2.panels, `${label2} \u56DB\u5BAB\u683C`);
+        const layoutText = PANELS.map(([key, name]) => `${name}\uFF1A${line(panels[key], `${label2} ${name}`, 500)}`).join("\uFF1B");
+        const castDesign = entry2.characterIds.map((id2) => characters.get(id2)).map((person) => `${person.name}\uFF08${person.description}\uFF09`).join("\u3001");
         imagePrompt = [
-          `物理空间位置：${location.name}。固定布局：${location.description}。本镜站位与取景：${position}。景别与机位：${framing}。`,
-          `本镜光照与环境：${lighting}。`,
-          castDesign ? `出场人物与造型：${castDesign}。` : "画面中没有出场人物。",
-          objects.length ? `可见道具：${objects.join("；")}。` : "",
-          "四格沿用同一套空间关系与造型。仅在取景范围内呈现相关主体、物件与地标。",
-          `分镜图片布局：${layoutText}。`
+          `\u7269\u7406\u7A7A\u95F4\u4F4D\u7F6E\uFF1A${location.name}\u3002\u56FA\u5B9A\u5E03\u5C40\uFF1A${location.description}\u3002\u672C\u955C\u7AD9\u4F4D\u4E0E\u53D6\u666F\uFF1A${position}\u3002\u666F\u522B\u4E0E\u673A\u4F4D\uFF1A${framing}\u3002`,
+          `\u672C\u955C\u5149\u7167\u4E0E\u73AF\u5883\uFF1A${lighting}\u3002`,
+          castDesign ? `\u51FA\u573A\u4EBA\u7269\u4E0E\u9020\u578B\uFF1A${castDesign}\u3002` : "\u753B\u9762\u4E2D\u6CA1\u6709\u51FA\u573A\u4EBA\u7269\u3002",
+          objects.length ? `\u53EF\u89C1\u9053\u5177\uFF1A${objects.join("\uFF1B")}\u3002` : "",
+          "\u56DB\u683C\u6CBF\u7528\u540C\u4E00\u5957\u7A7A\u95F4\u5173\u7CFB\u4E0E\u9020\u578B\u3002\u4EC5\u5728\u53D6\u666F\u8303\u56F4\u5185\u5448\u73B0\u76F8\u5173\u4E3B\u4F53\u3001\u7269\u4EF6\u4E0E\u5730\u6807\u3002",
+          `\u5206\u955C\u56FE\u7247\u5E03\u5C40\uFF1A${layoutText}\u3002`
         ].filter(Boolean).join(" ");
       } else {
-        imagePrompt = line(entry2.imagePrompt, `${label2} 生图提示词`);
+        imagePrompt = line(entry2.imagePrompt, `${label2} \u751F\u56FE\u63D0\u793A\u8BCD`);
       }
       let videoPrompt, replicaTiming;
       if (videoPromptFormat === REPLICA_H3_FORMAT) {
@@ -1746,7 +1742,7 @@ function readDelivery(value) {
           invalid(label2, error.message);
         }
       } else if (version !== 1 || entry2.videoPrompt !== void 0) {
-        videoPrompt = line(entry2.videoPrompt, `${label2} 视频提示词`, 2e3);
+        videoPrompt = line(entry2.videoPrompt, `${label2} \u89C6\u9891\u63D0\u793A\u8BCD`, 2e3);
       }
       const shot = {
         order,
@@ -1755,8 +1751,8 @@ function readDelivery(value) {
         location: location.name,
         cast,
         status,
-        dialogue: dialogue.join("；") || (status === "none" ? "无" : hasDialogueTimeline ? "待核对原声" + (dialogueNote ? "。" + dialogueNote : "") : "未提取（缺少可核验字幕）"),
-        description: line(entry2.description, `${label2} 画面描述`, 800),
+        dialogue: dialogue.join("\uFF1B") || (status === "none" ? "\u65E0" : hasDialogueTimeline ? "\u5F85\u6838\u5BF9\u539F\u58F0" + (dialogueNote ? "\u3002" + dialogueNote : "") : "\u672A\u63D0\u53D6\uFF08\u7F3A\u5C11\u53EF\u6838\u9A8C\u5B57\u5E55\uFF09"),
+        description: line(entry2.description, `${label2} \u753B\u9762\u63CF\u8FF0`, 800),
         framing,
         position,
         imagePrompt,
@@ -1766,7 +1762,7 @@ function readDelivery(value) {
       };
       if (hasDialogueTimeline) {
         const references2 = replicaShotReferences(characters, locations, props, entry2);
-        if (references2.length > BATCH_REFERENCE_LIMIT) invalid(label2, "同镜必需的参考图超过 " + BATCH_REFERENCE_LIMIT + " 张。");
+        if (references2.length > BATCH_REFERENCE_LIMIT) invalid(label2, "\u540C\u955C\u5FC5\u9700\u7684\u53C2\u8003\u56FE\u8D85\u8FC7 " + BATCH_REFERENCE_LIMIT + " \u5F20\u3002");
         shot.replicaShot = {
           startMs: begin,
           endMs: end,
@@ -1782,18 +1778,18 @@ function readDelivery(value) {
     }
     return act;
   });
-  if (shots.at(-1).endMs !== endMs) invalid("分析范围", "最后一个分镜须结束于分析终点");
+  if (shots.at(-1).endMs !== endMs) invalid("\u5206\u6790\u8303\u56F4", "\u6700\u540E\u4E00\u4E2A\u5206\u955C\u987B\u7ED3\u675F\u4E8E\u5206\u6790\u7EC8\u70B9");
   let replicaProduction;
   if (hasDialogueTimeline) {
-    const sampleShots = list(input.sampleShots, "样片编号", 1).map((order) => number(order, "样片编号", 1, shots.length));
-    if (new Set(sampleShots).size !== sampleShots.length) invalid("样片编号", "不能重复。");
+    const sampleShots = list(input.sampleShots, "\u6837\u7247\u7F16\u53F7", 1).map((order) => number(order, "\u6837\u7247\u7F16\u53F7", 1, shots.length));
+    if (new Set(sampleShots).size !== sampleShots.length) invalid("\u6837\u7247\u7F16\u53F7", "\u4E0D\u80FD\u91CD\u590D\u3002");
     const previousLines = /* @__PURE__ */ new Map();
     const connections = /* @__PURE__ */ new Set();
     for (const shot of shots) for (const record of shot.replicaShot.dialogue) {
       const previous = previousLines.get(record.id);
       if (previous) {
         if (shot.order !== previous.order + 1 || record.startMs !== shot.startMs || previous.record.endMs !== shot.startMs || record.speakerId !== previous.record.speakerId || record.language !== previous.record.language) {
-          invalid("分镜 " + shot.order, "跨镜台词必须连续且说话人与语种相同。");
+          invalid("\u5206\u955C " + shot.order, "\u8DE8\u955C\u53F0\u8BCD\u5FC5\u987B\u8FDE\u7EED\u4E14\u8BF4\u8BDD\u4EBA\u4E0E\u8BED\u79CD\u76F8\u540C\u3002");
         }
         previous.record.continuesToNext = true;
         record.continuesFromPrevious = true;
@@ -1804,17 +1800,17 @@ function readDelivery(value) {
     replicaProduction = { sampleShots, speakers, props: [...props.values()], shotCount: shots.length };
     if (v4) {
       let next = 1;
-      for (const value2 of list(input.videoGroups, "视频生成段", 1)) {
-        const field2 = "视频生成段（应从分镜 " + next + " 开始）";
-        const shotOrders = list(object(value2, field2).shotOrders, field2 + " 的分镜编号", 1);
-        if (useExternalAudio && shotOrders.length !== 1) invalid(field2, "连续长镜模式每段恰好一镜。");
+      for (const value2 of list(input.videoGroups, "\u89C6\u9891\u751F\u6210\u6BB5", 1)) {
+        const field2 = "\u89C6\u9891\u751F\u6210\u6BB5\uFF08\u5E94\u4ECE\u5206\u955C " + next + " \u5F00\u59CB\uFF09";
+        const shotOrders = list(object(value2, field2).shotOrders, field2 + " \u7684\u5206\u955C\u7F16\u53F7", 1);
+        if (useExternalAudio && shotOrders.length !== 1) invalid(field2, "\u8FDE\u7EED\u957F\u955C\u6A21\u5F0F\u6BCF\u6BB5\u6070\u597D\u4E00\u955C\u3002");
         const members = shotOrders.map((order) => {
-          if (order !== next || !shots[next - 1]) invalid(field2, "须按原顺序连续列出，每镜只出现一次，预期分镜 " + next);
+          if (order !== next || !shots[next - 1]) invalid(field2, "\u987B\u6309\u539F\u987A\u5E8F\u8FDE\u7EED\u5217\u51FA\uFF0C\u6BCF\u955C\u53EA\u51FA\u73B0\u4E00\u6B21\uFF0C\u9884\u671F\u5206\u955C " + next);
           return shots[next++ - 1];
         });
         const first = members[0], last = members.at(-1);
-        const label2 = "视频生成段（分镜 " + first.order + "–" + last.order + "）";
-        if (connections.has(last.order)) invalid(label2, "段尾切断连续对白，请将相邻分镜归入同一段。");
+        const label2 = "\u89C6\u9891\u751F\u6210\u6BB5\uFF08\u5206\u955C " + first.order + "\u2013" + last.order + "\uFF09";
+        if (connections.has(last.order)) invalid(label2, "\u6BB5\u5C3E\u5207\u65AD\u8FDE\u7EED\u5BF9\u767D\uFF0C\u8BF7\u5C06\u76F8\u90BB\u5206\u955C\u5F52\u5165\u540C\u4E00\u6BB5\u3002");
         let timing;
         try {
           timing = planReplicaVideoTiming(first.startMs, last.endMs, startMs, REPLICA_PRESERVE_SPEED);
@@ -1822,21 +1818,21 @@ function readDelivery(value) {
           invalid(label2, error.message);
         }
         if (composeReplicaSpeechPrompt({ replicaProduction }, members, timing).length > 12e3) {
-          invalid(label2, "组装后的 H3 提示词超过 12000 字符，请在对白停顿处拆分或精简。");
+          invalid(label2, "\u7EC4\u88C5\u540E\u7684 H3 \u63D0\u793A\u8BCD\u8D85\u8FC7 12000 \u5B57\u7B26\uFF0C\u8BF7\u5728\u5BF9\u767D\u505C\u987F\u5904\u62C6\u5206\u6216\u7CBE\u7B80\u3002");
         }
         for (const member of members) {
           member.replicaShot.groupOrders = shotOrders.slice();
           member.replicaShot.videoGroup = timing;
         }
       }
-      if (next <= shots.length) invalid("视频生成段", "缺少分镜 " + next + " 起的生成段。");
+      if (next <= shots.length) invalid("\u89C6\u9891\u751F\u6210\u6BB5", "\u7F3A\u5C11\u5206\u955C " + next + " \u8D77\u7684\u751F\u6210\u6BB5\u3002");
     }
     for (let first = 0; !v4 && first < shots.length; first++) {
       let last = first;
       while (connections.has(last + 1)) last++;
       const orders = shots.slice(first, last + 1).map((shot) => shot.order);
       if (orders.length > 1 && shots[last].endMs - shots[first].startMs > 15e3) {
-        invalid("分镜 " + orders[0] + "–" + orders.at(-1), "相连的跨镜对白超过 15 秒。请复核原声，并在实际停顿处将对白分成独立记录。");
+        invalid("\u5206\u955C " + orders[0] + "\u2013" + orders.at(-1), "\u76F8\u8FDE\u7684\u8DE8\u955C\u5BF9\u767D\u8D85\u8FC7 15 \u79D2\u3002\u8BF7\u590D\u6838\u539F\u58F0\uFF0C\u5E76\u5728\u5B9E\u9645\u505C\u987F\u5904\u5C06\u5BF9\u767D\u5206\u6210\u72EC\u7ACB\u8BB0\u5F55\u3002");
       }
       for (let i = first; i <= last; i++) shots[i].replicaShot.groupOrders = orders;
       first = last;
@@ -1854,18 +1850,18 @@ function readDelivery(value) {
   }, characters, locations, acts, shots };
 }
 function entityText(entries) {
-  return [...entries.values()].map(({ name, description }) => `[名称]${name}
-[别名]${name}
-[描述]${description}`).join("\n\n");
+  return [...entries.values()].map(({ name, description }) => `[\u540D\u79F0]${name}
+[\u522B\u540D]${name}
+[\u63CF\u8FF0]${description}`).join("\n\n");
 }
 function buildVideoProductionProject(input) {
   const { title, version, layout, videoPromptFormat, videoTiming, replicaProduction, source, characters, locations, acts, shots } = readDelivery(input);
-  const paragraphs = shots.map((s) => `${s.location}。
+  const paragraphs = shots.map((s) => `${s.location}\u3002
 ${s.description}
-出场人物：${s.cast.join("、") || "无"}
-台词：${s.dialogue}`);
+\u51FA\u573A\u4EBA\u7269\uFF1A${s.cast.join("\u3001") || "\u65E0"}
+\u53F0\u8BCD\uFF1A${s.dialogue}`);
   const sourceText = paragraphs.join("\n\n");
-  if (sourceText.length > 1e5) invalid("导入原文", "超过 100,000 字，请按连续区间拆分交付");
+  if (sourceText.length > 1e5) invalid("\u5BFC\u5165\u539F\u6587", "\u8D85\u8FC7 100,000 \u5B57\uFF0C\u8BF7\u6309\u8FDE\u7EED\u533A\u95F4\u62C6\u5206\u4EA4\u4ED8");
   const doc = sourceDocument(sourceText);
   let offset = 0;
   let unitIndex = 0;
@@ -1874,30 +1870,30 @@ ${s.description}
     const ids = [];
     while (unitIndex < doc.units.length && doc.units[unitIndex].start < end) ids.push(doc.units[unitIndex++].id);
     offset = end + 2;
-    return ids.join("、");
+    return ids.join("\u3001");
   });
   let project = createProject({ title, sourceText, imageStyleId: STYLE, imageLayoutMode: layout });
   const script = acts.map((act, i) => [
-    `场次${i + 1}：${act.title}`,
-    ...act.shots.map((s, j) => `事件${j + 1}：${s.location}，${s.description}
-台词记录：${s.dialogue}
-原文引用：${refs[s.order - 1]}`)
+    `\u573A\u6B21${i + 1}\uFF1A${act.title}`,
+    ...act.shots.map((s, j) => `\u4E8B\u4EF6${j + 1}\uFF1A${s.location}\uFF0C${s.description}
+\u53F0\u8BCD\u8BB0\u5F55\uFF1A${s.dialogue}
+\u539F\u6587\u5F15\u7528\uFF1A${refs[s.order - 1]}`)
   ].join("\n")).join("\n\n");
   project = applyScriptToProject(project, script);
   const storyboard = shots.map((s, i) => {
     const seconds = (s.endMs - s.startMs) / 1e3;
     return [
-      `分镜${s.order}`,
-      `时间：原片 ${s.startMs / 1e3}–${s.endMs / 1e3} 秒（参考）`,
-      `分镜时长：${seconds}秒`,
-      `镜头细分时长：0–${seconds}秒，${s.description}`,
-      `场景名称：${s.location}`,
-      `画面信息：${s.framing}，${s.description}${s.lighting ? `。光照与环境：${s.lighting}` : ""}`,
-      `出场角色：${s.cast.join("、") || "无"}`,
-      `绝对位置：${s.position}`,
-      `角色行为：${s.description}`,
-      `对话信息：${s.dialogue}`,
-      `原文引用：${refs[i]}`
+      `\u5206\u955C${s.order}`,
+      `\u65F6\u95F4\uFF1A\u539F\u7247 ${s.startMs / 1e3}\u2013${s.endMs / 1e3} \u79D2\uFF08\u53C2\u8003\uFF09`,
+      `\u5206\u955C\u65F6\u957F\uFF1A${seconds}\u79D2`,
+      `\u955C\u5934\u7EC6\u5206\u65F6\u957F\uFF1A0\u2013${seconds}\u79D2\uFF0C${s.description}`,
+      `\u573A\u666F\u540D\u79F0\uFF1A${s.location}`,
+      `\u753B\u9762\u4FE1\u606F\uFF1A${s.framing}\uFF0C${s.description}${s.lighting ? `\u3002\u5149\u7167\u4E0E\u73AF\u5883\uFF1A${s.lighting}` : ""}`,
+      `\u51FA\u573A\u89D2\u8272\uFF1A${s.cast.join("\u3001") || "\u65E0"}`,
+      `\u7EDD\u5BF9\u4F4D\u7F6E\uFF1A${s.position}`,
+      `\u89D2\u8272\u884C\u4E3A\uFF1A${s.description}`,
+      `\u5BF9\u8BDD\u4FE1\u606F\uFF1A${s.dialogue}`,
+      `\u539F\u6587\u5F15\u7528\uFF1A${refs[i]}`
     ].join("\n");
   }).join("\n\n");
   const plan = draftPlan(doc, storyboard, `plan-${project.id}`);
@@ -1908,22 +1904,22 @@ ${s.description}
   project = applyTracePlan(project, plan);
   const shotOutput = shots.map((s, i) => {
     const body = [
-      `镜头ID：${plan.shots[i].id}`,
-      `原文引用：${refs[i]}`,
-      `镜头文案：0–${(s.endMs - s.startMs) / 1e3}秒，${s.description}`,
-      `图片提示词：${s.imagePrompt}`,
-      `视频提示词：${s.videoPrompt || "保持当前构图与主体状态，画面轻微自然变化，保留环境底噪。"}`,
-      `景别：${s.framing}`,
-      `语音分镜：${s.dialogue}`,
-      "音效：环境底噪"
+      `\u955C\u5934ID\uFF1A${plan.shots[i].id}`,
+      `\u539F\u6587\u5F15\u7528\uFF1A${refs[i]}`,
+      `\u955C\u5934\u6587\u6848\uFF1A0\u2013${(s.endMs - s.startMs) / 1e3}\u79D2\uFF0C${s.description}`,
+      `\u56FE\u7247\u63D0\u793A\u8BCD\uFF1A${s.imagePrompt}`,
+      `\u89C6\u9891\u63D0\u793A\u8BCD\uFF1A${s.videoPrompt || "\u4FDD\u6301\u5F53\u524D\u6784\u56FE\u4E0E\u4E3B\u4F53\u72B6\u6001\uFF0C\u753B\u9762\u8F7B\u5FAE\u81EA\u7136\u53D8\u5316\uFF0C\u4FDD\u7559\u73AF\u5883\u5E95\u566A\u3002"}`,
+      `\u666F\u522B\uFF1A${s.framing}`,
+      `\u8BED\u97F3\u5206\u955C\uFF1A${s.dialogue}`,
+      "\u97F3\u6548\uFF1A\u73AF\u5883\u5E95\u566A"
     ].join("\n");
     try {
       assertProductionShotFields(body, layout);
       if (!videoPromptFormat) assertSilentVideoPrompt(s.videoPrompt || "");
     } catch (error) {
-      invalid(`分镜 ${s.order}`, error.message);
+      invalid(`\u5206\u955C ${s.order}`, error.message);
     }
-    return `镜头${s.order}
+    return `\u955C\u5934${s.order}
 ${body}`;
   }).join("\n\n");
   validateProductionIds(shotOutput, plan.shots);
@@ -1940,10 +1936,10 @@ ${body}`;
     if (videoPromptFormat) scene.videoPrompt = shots[i].videoPrompt;
     if (videoTiming) scene.replicaTiming = shots[i].replicaTiming;
     if (replicaProduction) scene.replicaShot = shots[i].replicaShot;
-    if (scene.prompt !== shots[i].imagePrompt) invalid(`分镜 ${i + 1}`, "生图提示词未正确应用到项目");
+    if (scene.prompt !== shots[i].imagePrompt) invalid(`\u5206\u955C ${i + 1}`, "\u751F\u56FE\u63D0\u793A\u8BCD\u672A\u6B63\u786E\u5E94\u7528\u5230\u9879\u76EE");
     const targetPrompt = composeSceneTargetPrompt(scene, scene.prompt, { visualOnly: true });
     const prompt = composeImagePrompt({ targetType: "scene", targetPrompt, styleId: STYLE, imageLayoutMode: layout });
-    if (prompt.length > IMAGE_PROMPT_MAX_LENGTH) invalid(`分镜 ${i + 1}`, `组装后的生图提示词为 ${prompt.length} 字，最多 ${IMAGE_PROMPT_MAX_LENGTH} 字`);
+    if (prompt.length > IMAGE_PROMPT_MAX_LENGTH) invalid(`\u5206\u955C ${i + 1}`, `\u7EC4\u88C5\u540E\u7684\u751F\u56FE\u63D0\u793A\u8BCD\u4E3A ${prompt.length} \u5B57\uFF0C\u6700\u591A ${IMAGE_PROMPT_MAX_LENGTH} \u5B57`);
   }
   if (replicaProduction) project.replicaProduction = replicaProduction;
   project.videoProductionImport = {
