@@ -8,6 +8,10 @@
 - **其他 AI**：把整个目录交给它，在本地工作区打开，并发送「读取 `video-to-batch-image/SKILL.md`，按里面的流程处理我提供的视频，交付可导入 AI Perfect 复刻的制作文件。」
 - **从 GitHub 获取**：打开仓库后选择 **Code → Download ZIP**，也可以直接分享[下载链接](https://github.com/duanwei1273/video-to-batch-image/archive/refs/heads/main.zip)。
 
+## 制作前先选音轨模式
+
+技能先确认这次使用**保留原声**还是**重新配音**。原声模式导入复刻后绑定对应原片。配音模式同时确认目标语种，导入后可合成或导入新配音。模式确认后才开始处理视频。
+
 ## 运行条件
 
 - 将本地视频交给 AI。可以另提供匹配的 UTF-8 SRT。
